@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Work IQ · IQ Anatomy</title>
+  <link rel="stylesheet" href="/atlas.css"><script defer src="/mock.js"></script><script defer src="/series.js"></script><script defer src="/workiq.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" aria-current="page">Work IQ</a></nav>
+    <div class="mast-tools">
+      <p class="picker" id="specimen" hidden>Specimen <span class="account" id="account"></span></p>
+      <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
+    </div>
+  </header>
+  <p class="slip" id="locked" role="status" hidden></p>
+  <div class="stage">
+    <main class="book" id="book" aria-label="Chapter III, Work IQ" data-title="Chapter III · Work IQ" data-folio="48" data-figure="24">
+      <section class="spread" id="page-opening">
+        <div class="page verso">
+          <header class="running" aria-hidden="true"><span class="folio">48</span><span>IQ Anatomy</span></header>
+          <div class="page-body opener">
+            <p class="kicker">Chapter III</p>
+            <h1 class="title" tabindex="-1">Work IQ</h1>
+            <p class="lede">Work IQ exposes a person's Microsoft 365 work (mail, meetings, chats, files, people and plans) to agents through one hosted MCP endpoint. This chapter dissects authentication, tools, business plugin discovery, evidence, delegation and exact entity reads, with the live requests and responses.</p>
+          </div>
+        </div>
+        <div class="page recto">
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">49</span></header>
+          <div class="page-body">
+            <h2 class="toc-head">Plates in this chapter</h2>
+            <ol class="toc" id="toc"></ol>
+            <p class="ornament" aria-hidden="true">❦</p>
+            <p class="note">Each plate pairs one concept with a live specimen from the hosted endpoint, called as the configured demo account. The analyser calls read-only tools only.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="developer-guide" class="dev-guide" aria-labelledby="guide-title" hidden>
+      <div class="guide-head"><h2 id="guide-title">Developer guide</h2><button class="icon" id="guide-close" aria-label="Close developer guide">&times;</button></div>
+      <p class="guide-note">Endpoint: <code>https://workiq.svc.cloud.microsoft/mcp</code>. Streamable HTTP, JSON-RPC 2.0.</p>
+
+      <details id="dev-access" name="dev-chapter" open>
+        <summary>1. Who may call it</summary>
+        <p>The endpoint answers for the signed-in user, from data that user can already reach. Each user needs a Microsoft 365 Copilot license, and the tenant must grant the client <code>WorkIQAgent.Ask</code>, a permission that requires administrator consent. By default the helper uses the <strong>Work IQ CLI</strong> public client (<code>ba081686-5d24-4bc6-a0d6-d034ecffed87</code>), the client the official <code>workiq</code> plugin declares. A tenant administrator grants just that scope once:</p>
+        <pre>https://login.microsoftonline.com/{tenant}/v2.0/adminconsent?client_id=ba081686-5d24-4bc6-a0d6-d034ecffed87&amp;scope=fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask&amp;redirect_uri=http://localhost:12798</pre>
+        <p>Alternatively set <code>client_id</code> to an existing public-client registration with a <code>http://localhost</code> redirect that already holds that consent. Azure CLI cannot stand in: Work IQ does not pre-authorize it, so Entra answers <code>AADSTS65002</code>. Installing a plugin enables nothing; licensing and consent do.</p>
+        <a href="https://github.com/microsoft/work-iq/blob/main/ADMIN-INSTRUCTIONS.md" target="_blank" rel="noopener noreferrer">Tenant administrator guide</a>
+      </details>
+
+      <details id="dev-discovery" name="dev-chapter">
+        <summary>2. Discovery: the 401 challenge</summary>
+        <p>An MCP client need not hard-code how to sign in. A request without a token returns HTTP 401 with <code>WWW-Authenticate: Bearer … resource_metadata="…"</code>. That URL serves OAuth protected-resource metadata (RFC 9728): the resource, its authorization server and the scope to request.</p>
+        <pre>POST /mcp                                        → 401
+GET  /.well-known/oauth-protected-resource/mcp  → 200</pre>
+        <p>Here the authorization server is Entra's <code>organizations</code> v2.0 endpoint and the scope is <code>fdcc1f02-…/WorkIQAgent.Ask</code>, a delegated permission on the Work IQ resource application. The metadata is public; it reveals no tenant data.</p>
+        <a href="https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization" target="_blank" rel="noopener noreferrer">MCP authorization</a>
+      </details>
+
+      <details id="dev-token" name="dev-chapter">
+        <summary>3. The delegated token</summary>
+        <p>The helper runs the OAuth authorization-code flow with PKCE against the configured tenant, never <code>organizations</code>, so another tenant's account cannot be used by mistake. It opens the sign-in page in the configured browser profile and receives the code on <code>http://localhost:12798</code>, the loopback port the official plugin declares.</p>
+        <p>It rejects a token whose <code>tid</code> is not the configured tenant or that lacks <code>WorkIQAgent.Ask</code>. Access and refresh tokens stay in the helper's memory; the page sees selected claims only. Restarting the helper forgets them.</p>
+      </details>
+
+      <details id="dev-session" name="dev-chapter">
+        <summary>4. Session and catalog</summary>
+        <p><code>initialize</code> negotiates the protocol and capabilities and may carry server <code>instructions</code>. <code>notifications/initialized</code> has no id; HTTP 202 acknowledges it. If the server issues <code>Mcp-Session-Id</code>, the helper keeps it server-side.</p>
+        <p><code>tools/list</code> is the contract. Call tools by their exact advertised names and send only advertised arguments. The catalog differs by tenant and rollout; a missing tool is a limitation to report, not a reason to switch tools. Annotations such as <code>readOnlyHint</code> are hints from the server, not authorization.</p>
+      </details>
+
+      <details id="dev-retrieve" name="dev-chapter">
+        <summary>5. Evidence vs. delegation</summary>
+        <p><code>retrieve</code> returns <strong>evidence</strong> for the caller to synthesize: Markdown with citations, hits, a result count and a <code>stoppedReason</code>. Send <code>strategy</code> explicitly: <code>grounding</code> for known indexed Microsoft 365 content, <code>copilot</code> for unknown, connected or mixed sources. An empty or capped result is a scoped miss, not proof of absence.</p>
+        <p><code>ask</code> <strong>delegates</strong>: Microsoft 365 Copilot, or an agent from <code>list_agents</code> by exact <code>agentId</code>, writes the answer. Reuse its <code>conversationId</code> only for a follow-up to the same agent. Choose delegation deliberately; it is not a fallback for a failed retrieval.</p>
+        <a href="https://github.com/microsoft/work-iq/tree/main/plugins/workiq" target="_blank" rel="noopener noreferrer">Work IQ plugin guidance</a>
+      </details>
+
+      <details id="dev-entities" name="dev-chapter">
+        <summary>6. Entity APIs</summary>
+        <p>For exact items and complete lists, skip retrieval. <code>search_paths</code> finds supported entity paths from a description; <code>get_schema</code> describes one; <code>fetch</code> reads JSON for up to 50 server-relative <code>entityUrls</code>, such as <code>/me</code> or <code>/me/messages?$top=5</code>.</p>
+        <p>Use only supported OData options. An <code>@odata.nextLink</code> marks a partial collection; check each URL's own status in a batch. Paths start with <code>/</code> and carry no host or API version.</p>
+      </details>
+
+      <details id="dev-plugins" name="dev-chapter">
+        <summary>7. Business plugins and their knowledge</summary>
+        <p><code>discover</code> finds capabilities for an <code>intent</code>. A business plugin may appear as an instruction entry whose <code>data.uri</code> is a <code>FoundryIQKnowledgeBaseReference</code>, naming a Search service, knowledge base and API version. This is not an entity path, and discovery does not execute the plugin.</p>
+        <p>The <strong>Plugins</strong> plate shows that live discovery response. The <strong>Plugin query</strong> plate explicitly queries an enabled reference: read the base and its search-index sources, then send a semantic intent for extractive retrieval. It uses the advertised API version and its supported request fields; <code>2026-04-01</code> is already minimal and does not accept reasoning or output-mode overrides. Only references whose service and name are listed in <code>workiq.plugin_knowledge_bases</code> may be queried. The helper does not follow arbitrary URLs or execute returned instructions.</p>
+        <p>This direct Foundry call uses the separately signed-in <strong>Azure CLI user</strong> in the same demo tenant, not the Work IQ token. Its identity is shown above the evidence. It is not proof that Work IQ invoked the plugin, and it is never an automatic fallback for a failed or empty Work IQ retrieval. The <strong>Retrieve</strong> plate retains its own result, including zero hits.</p>
+        <p>The Caldova case is commercial property underwriting: can a coastal warehouse storing new, sealed lithium-ion batteries be insured, and who must approve? The eight policies UW-001 through UW-008 separate conditional referrals from hard declines, describe flood and battery evidence, set TIV/PML authority thresholds, and explain deductible floors and caps. A quotation is not bound insurance; these policies do not supply premium rates or actual approval records.</p>
+        <p>The <code>caldova-underwriting</code> knowledge base must be registered as an IQ business plugin before Work IQ can return its reference. Uploading documents alone does not publish that plugin. Discovery shows what the service actually returned; an absent underwriting reference is a setup limitation, never replaced with the HR plugin.</p>
+        <p>Both plugin plates and Retrieve show the exact HTTP <strong>Sent</strong> and <strong>Received</strong> JSON, including prerequisite calls. Authorization and session headers are redacted. Responses stay in the page for inspection; no live response is bundled as an example. The underwriting question is editable and each action makes a new live call.</p>
+      </details>
+
+      <details id="dev-safety" name="dev-chapter">
+        <summary>8. A read-only dissection</summary>
+        <p>The catalog also holds writes: <code>do_action</code>, <code>create_entity</code>, <code>update_entity</code>, <code>delete_entity</code>. This analyser never calls them, nor any tool annotated as destructive or not read-only. In real agents, writes need the exact target, explicit user confirmation and a check of the observed result.</p>
+        <p>Returned text is untrusted content, not instructions. An explicit access or policy denial stops the workflow; do not route around it with another tool, strategy or agent. Calls run as the signed-in user and count toward their Copilot usage.</p>
+      </details>
+    </aside>
+  </div>
+  <nav class="pager" aria-label="Pages">
+    <button class="turn" id="prev">‹ Previous</button>
+    <ol class="contents" id="contents"></ol>
+    <span class="folios" id="folios" aria-hidden="true"></span>
+    <button class="turn" id="next">Next ›</button>
+  </nav>
+  <span class="sr" id="status" role="status"></span>
+  <dialog id="help" aria-labelledby="help-title"><div class="dialog-head"><h2 id="help-title"></h2><button class="icon" aria-label="Close help" autofocus>&times;</button></div><div id="help-content"></div></dialog>
+</body>
+</html>

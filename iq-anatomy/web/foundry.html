@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Foundry IQ · IQ Anatomy</title>
+  <link rel="stylesheet" href="/atlas.css"><script defer src="/mock.js"></script><script defer src="/series.js"></script><script defer src="/foundry.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" aria-current="page">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a></nav>
+    <div class="mast-tools">
+      <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
+    </div>
+  </header>
+  <p class="slip" id="locked" role="status" hidden></p>
+  <div class="stage">
+    <main class="book" id="book" aria-label="Chapter II, Foundry IQ" data-title="Chapter II · Foundry IQ" data-folio="18" data-figure="9">
+      <section class="spread" id="page-opening">
+        <div class="page verso">
+          <header class="running" aria-hidden="true"><span class="folio">18</span><span>IQ Anatomy</span></header>
+          <div class="page-body opener">
+            <p class="kicker">Chapter II</p>
+            <h1 class="title" tabindex="-1">Foundry IQ</h1>
+            <p class="lede">Azure AI Search turns documents, and a live Fabric ontology, into knowledge an agent can query. This chapter traces answers through an extracted entity graph, a knowledge base, the MCP contract agents use, and two previews.</p>
+          </div>
+        </div>
+        <div class="page recto">
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">19</span></header>
+          <div class="page-body">
+            <h2 class="toc-head">Plates in this chapter</h2>
+            <ol class="toc" id="toc"></ol>
+            <p class="ornament" aria-hidden="true">❦</p>
+            <p class="note">Turn with ← and →, Page Up and Page Down, or a page corner. Each plate pairs one concept with a live specimen from the configured Search resources.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="developer-guide" class="dev-guide" aria-labelledby="guide-title" hidden>
+      <div class="guide-head"><h2 id="guide-title">Developer guide</h2><button class="icon" id="guide-close" aria-label="Close developer guide">&times;</button></div>
+      <p class="guide-note">Search data-plane paths below are relative to your Search endpoint. Append <code>?api-version=2026-11-01-preview</code>.</p>
+
+      <details id="dev-ingestion" name="dev-chapter" open>
+        <summary>1. Ingestion: who defines the ontology?</summary>
+        <p><strong>You supply the schema; Search extracts the facts.</strong> Here, <code>Asset</code> is a class and Press 7 is an instance. A predicate has a direction: <code>locatedAt</code> takes an Asset as its source (domain) and a Site as its target (range).</p>
+        <pre>Asset ──locatedAt──▶ Site ──maintainedBy──▶ Supplier</pre>
+        <p>Create an <code>azureBlob</code> knowledge source. Set <code>azureBlobParameters.graphExtraction</code> in its request body, alongside the container and ingestion model settings. An embedding index alone does not materialize those edges.</p>
+        <pre>PUT /knowledgesources/{source}
+GET /knowledgesources/{source}</pre>
+        <pre>source.azureBlobParameters.graphExtraction = {
+  graphName: "press7",
+  ontology: {
+    kind: "inline",
+    value: JSON.stringify(ontology)
+  }
+};</pre>
+        <p>The schema uses constrained JSON-LD: <code>owl:Class</code> for types, <code>owl:ObjectProperty</code> for predicates. On the wire, <code>ontology.value</code> is a <em>string</em>, not a nested JSON document. <strong>Ontology → Read ontology</strong> reads the source back and parses that string.</p>
+        <p>The ingestion chat model extracts assertions from passages; the embedding model serves the chunk index. The indexer needs read access to the blobs and permission to invoke the models. Model usage starts during ingestion, before anyone asks a question.</p>
+        <p>Before the first run, enable native Blob soft delete and disable blob versioning. This graph workflow does not ingest document ACLs or sensitivity labels.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-entity-graph#create-the-graph-enabled-knowledge-source" target="_blank" rel="noopener noreferrer">Source creation: REST, Python and .NET</a>
+      </details>
+
+      <details id="dev-sync" name="dev-chapter">
+        <summary>2. Extraction, refresh &amp; schema changes</summary>
+        <pre>GET /knowledgesources/{source}
+GET /knowledgesources/{source}/status</pre>
+        <p>Creation starts an asynchronous indexing run. Read <code>azureBlobParameters.createdResources</code>: <code>index</code> holds chunks, <code>graphIndex</code> holds the graph, and <code>indexer</code> identifies the ingestion job. Discover the names; don't derive them.</p>
+        <p><code>active</code> describes the schedule. For a finished run, check that <code>currentSynchronizationState</code> is empty and the last run has an <code>endTime</code>, no errors and no failed items. Then query a known edge: a successful run can still extract nothing.</p>
+        <pre>POST /indexers('{indexer}')/search.run</pre>
+        <p>Run the generated indexer to pick up changed blobs. Changing the ontology is different: in-place ontology updates require a reprocessing-enabled cache configured at source creation. This demo has no such cache; plan a new source and re-ingestion for a schema change.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-entity-graph#verify-extraction-completes" target="_blank" rel="noopener noreferrer">Extraction status</a>
+      </details>
+
+      <details id="dev-gql" name="dev-chapter">
+        <summary>3. GQL: trace a row to its evidence</summary>
+        <pre>POST /indexes('{graphIndex}')/docs/search.graph</pre>
+        <p>Use this route when your application knows the traversal. Supply <code>gql</code>; no LLM has to write the query. The two-hop join works because both documents identify Harbor Mill: the register places Press 7 there, and the agreement assigns that site to Meadow Service. Neither document needs to state the end-to-end answer.</p>
+        <p>Set <code>provenance.kind</code> to <code>hydrate</code>. For each result row, take an <code>edgeId</code> and <code>chunkId</code> from <code>@search.graphProvenance.evidence</code>. Look up that chunk ID in <code>@search.graphProvenanceDocuments</code> to read its <code>snippet</code> and <code>blob_url</code>. Verify both edges, not just the supplier name.</p>
+        <p><code>LIMIT</code> bounds rows; <code>maxEvidencePerRow</code> bounds supporting assertions. Zero rows means no matching <em>extracted</em> path, not proof the relationship doesn't exist.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-entity-graph#query-the-graph-directly-with-gql" target="_blank" rel="noopener noreferrer">Direct graph query and provenance</a>
+      </details>
+
+      <details id="dev-planner" name="dev-chapter">
+        <summary>4. Natural language: did the planner use the graph?</summary>
+        <pre>PUT  /knowledgebases/{graphBase}
+POST /knowledgebases/{graphBase}/retrieve</pre>
+        <p>For this preview, create a <strong>new</strong> knowledge base referencing the graph-enabled source. Configure its planning model separately from the extraction model; the two can reuse a deployment. This demo requests <code>extractiveData</code> so the rows and passages are available without answer synthesis.</p>
+        <p>Send the question in <code>messages</code> with <code>includeActivity: true</code>. On the source parameters, request references, source data, <code>graphParameters.includeQuery</code> and hydrated provenance. A plausible text answer is not proof of graph retrieval.</p>
+        <p>Find a successful <code>graphSearch</code> activity for the expected source and graph index. Inspect <code>graphSearchArguments.gql</code>, then match <code>references[].activitySource</code> to that activity's <code>id</code>. Those references carry the graph rows and supporting chunks shown on the <strong>Asking the graph</strong> plate.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-entity-graph#query-the-graph-through-a-knowledge-base" target="_blank" rel="noopener noreferrer">Knowledge-base graph retrieval</a>
+      </details>
+
+      <details id="dev-knowledge" name="dev-chapter">
+        <summary>5. Indexed documents vs. live Fabric</summary>
+        <p>The <strong>Knowledge base</strong> plates point to a different base. Its <code>indexedOneLake</code> source searches the last indexed document contents. Its <code>fabricOntology</code> source queries an existing Fabric ontology bound to tables at request time. Search does not build that ontology or copy its rows into the Press 7 graph.</p>
+        <pre>GET  /knowledgebases/{kb}
+POST /knowledgebases/{kb}/retrieve</pre>
+        <p>To isolate a source, set <code>alwaysQuerySource: true</code> for it and <code>neverQuerySource: true</code> for the other under <code>knowledgeSourceParams</code>. Choosing documents is not a fallback for a failed Fabric call.</p>
+        <p><code>Authorization</code> authenticates the Search caller. Fabric also needs the end user's Search-audience token in <code>x-ms-query-source-authorization</code> for delegated access to the bound data. A Search managed identity is not a substitute.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-fabric-ontology" target="_blank" rel="noopener noreferrer">Fabric ontology source and authorization</a>
+      </details>
+
+      <details id="dev-mcp" name="dev-chapter">
+        <summary>6. MCP: the agent-facing query contract</summary>
+        <pre>POST /knowledgebases/{kb}/mcp</pre>
+        <p>MCP exposes retrieval, not source creation or ingestion. This endpoint negotiates MCP <code>2025-06-18</code>, independently of the Search API version. Accept JSON and event streams. Send <code>initialize</code>, then <code>notifications/initialized</code>; HTTP 202 acknowledges the notification, not a query result.</p>
+        <p>Discover the schema with <code>tools/list</code> before <code>tools/call</code>. Here <code>knowledge_base_retrieve</code> takes <code>query_variants</code>: exactly one unchanged question of up to 400 characters. It returns tool content. Use REST <code>/retrieve</code> when you need separate activity, references or per-source controls.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve" target="_blank" rel="noopener noreferrer">Retrieval via REST or MCP</a>
+      </details>
+
+      <details id="dev-ignite" name="dev-chapter">
+        <summary>7. Topic graphs and Retriever 1</summary>
+        <p>Use a <strong>topic graph</strong> for coverage across themes, not typed paths between entities. Link a prepared topic index to the content index's vector field and request <code>topicGraph.kind: "diverse"</code> on a <code>searchIndex</code> source during retrieval. The topic walkthrough here runs locally.</p>
+        <pre>POST /indexes/{contentIndex}/docs/search</pre>
+        <p><strong>Retriever 1</strong> uses the direct index search route with <code>queryType: "agentic"</code>. The probe asks for <code>debug: "agentic"</code> to inspect the planner. It does not create an ontology or run GQL; availability depends on the service and region.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-topic-graph" target="_blank" rel="noopener noreferrer">Topic retrieval</a> ·
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-use-microsoft-retriever" target="_blank" rel="noopener noreferrer">Retriever 1</a>
+      </details>
+    </aside>
+  </div>
+  <nav class="pager" aria-label="Pages">
+    <button class="turn" id="prev">‹ Previous</button>
+    <ol class="contents" id="contents"></ol>
+    <span class="folios" id="folios" aria-hidden="true"></span>
+    <button class="turn" id="next">Next ›</button>
+  </nav>
+  <span class="sr" id="status" role="status"></span>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title"></h2><button class="icon" aria-label="Close help" autofocus>&times;</button></div>
+    <div id="help-content"></div>
+  </dialog>
+</body>
+</html>

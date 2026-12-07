@@ -1,0 +1,7 @@
+Harbor operations | Asset register AR-07 | Revision 2 | Effective 2026-11-01
+
+Asset name: Press 7
+Site name: Harbor Mill
+Press 7 is located at Harbor Mill.
+This register is authoritative for equipment location. Site service coverage is
+recorded separately in the service agreement.

@@ -1,0 +1,9 @@
+{
+  "tenant": "b6883271-971b-4198-92a5-8ad615765572",
+  "subscription": "d41fd8d2-efeb-4629-82ea-c8f25cd2cc64",
+  "search_endpoint": "https://aisearch-knoledge.search.windows.net",
+  "index": "caldova-hr-policies",
+  "knowledge_source": "caldova-hr-policies",
+  "knowledge_base": "caldova-hr",
+  "project_endpoint": "https://caldovadrive08667473-foundry.services.ai.azure.com/api/projects/caldova-insurance"
+}

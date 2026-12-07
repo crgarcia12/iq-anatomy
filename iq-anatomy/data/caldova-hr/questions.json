@@ -1,0 +1,63 @@
+[
+  {
+    "question": "My birthday is on a Sunday. Can I take Friday off without using annual leave?",
+    "expected_policy": "HR-001",
+    "expected_text": ["30 calendar days", "annual leave"]
+  },
+  {
+    "question": "I am in probation. Do I still get a paid birthday day off?",
+    "expected_policy": "HR-001",
+    "expected_text": ["probation", "first day"]
+  },
+  {
+    "question": "I joined full-time on 10 October. What wellbeing budget and learning benefits do I get?",
+    "expected_policy": "HR-009",
+    "expected_text": ["EUR 125", "EUR 375", "1.5 learning days"]
+  },
+  {
+    "question": "Can I claim a EUR 650 gym membership, and do counselling sessions use the same allowance?",
+    "expected_policy": "HR-004",
+    "expected_text": ["EUR 500", "six"]
+  },
+  {
+    "question": "Can I buy a home-office monitor with my wellbeing budget?",
+    "expected_policy": "HR-003",
+    "expected_text": ["EUR 600", "24-month"]
+  },
+  {
+    "question": "Do hotel costs for a learning conference come out of my learning allowance?",
+    "expected_policy": "HR-005",
+    "expected_text": ["travel", "EUR 1,500"]
+  },
+  {
+    "question": "Can I put a volunteering day next to my birthday day off?",
+    "expected_policy": "HR-006",
+    "expected_text": ["birthday", "separately"]
+  },
+  {
+    "question": "How long do I have to submit an expense claim, and when will it be paid?",
+    "expected_policy": "HR-007",
+    "expected_text": ["sixty", "tenth"]
+  },
+  {
+    "question": "Can I work from another country for three weeks without special approval?",
+    "expected_policy": "HR-003",
+    "expected_text": ["twenty working days", "before travel"]
+  },
+  {
+    "question": "My birthday happens during parental leave. Will I lose my birthday leave?",
+    "expected_policy": "HR-008",
+    "expected_text": ["thirty calendar days", "return"]
+  },
+  {
+    "question": "How many annual-leave days do I get if I work three days a week?",
+    "expected_policy": "HR-002",
+    "expected_text": ["15", "five weeks"]
+  },
+  {
+    "question": "Does Caldova pay for pet insurance?",
+    "expected_policy": null,
+    "expected_text": [],
+    "answer_guidance": "The provided policies do not specify a pet-insurance benefit. Do not invent coverage; refer the employee to People Operations."
+  }
+]

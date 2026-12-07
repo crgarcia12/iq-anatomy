@@ -1,0 +1,77 @@
+[
+  {
+    "question": "Can Caldova insure a coastal warehouse storing new sealed lithium-ion batteries, and which approvals are required?",
+    "expected_policy": "UW-001",
+    "expected_text": ["conditional referral", "Senior Property Underwriter", "Risk Engineering", "EUR 10 million"]
+  },
+  {
+    "question": "Harbor Quay is 400 metres from the coast, stores new sealed lithium batteries, has TIV EUR 12 million and PML EUR 4 million. Can it be bound and who approves?",
+    "expected_policy": "UW-007",
+    "expected_text": ["Reinsurance Manager", "cannot be bound", "not a binding confirmation"]
+  },
+  {
+    "question": "Does a coastal site need referral if it is 2 kilometres inland but lies in a mapped coastal storm-surge zone?",
+    "expected_policy": "UW-002",
+    "expected_text": ["farther inland", "Senior Property Underwriter", "Risk Engineering"]
+  },
+  {
+    "question": "Can we bind flood-inclusive cover now if the broker promises to get the coastal-flood assessment after inception?",
+    "expected_policy": "UW-002",
+    "expected_text": ["missing flood assessment", "block binding"]
+  },
+  {
+    "question": "Can a higher deductible make storage of damaged or recalled battery returns eligible?",
+    "expected_policy": "UW-008",
+    "expected_text": ["hard declines", "cannot waive", "larger deductible"]
+  },
+  {
+    "question": "Are battery charging and second-life assembly covered as storage-only warehouse activities?",
+    "expected_policy": "UW-003",
+    "expected_text": ["not storage-only", "separately assessed product"]
+  },
+  {
+    "question": "For a coastal battery warehouse with TIV EUR 8 million and PML EUR 6 million, is Reinsurance Manager approval needed?",
+    "expected_policy": "UW-004",
+    "expected_text": ["PML exceeds EUR 5 million", "TIV is below EUR 10 million"]
+  },
+  {
+    "question": "Which approvals are required for a coastal sealed-battery warehouse with TIV EUR 26 million?",
+    "expected_policy": "UW-004",
+    "expected_text": ["all four approvals", "Chief Underwriting Officer"]
+  },
+  {
+    "question": "Does exactly EUR 10 million TIV and exactly EUR 5 million PML trigger reinsurance approval by those values alone?",
+    "expected_policy": "UW-004",
+    "expected_text": ["do not, by themselves", "Exactly EUR 10 million"]
+  },
+  {
+    "question": "What is the standard coastal-flood deductible for a covered loss of EUR 8 million? Is it based on TIV?",
+    "expected_policy": "UW-005",
+    "expected_text": ["EUR 400,000", "not applied to the insured value", "EUR 500,000 maximum"]
+  },
+  {
+    "question": "For covered coastal-flood losses of EUR 400,000 and EUR 12 million, what are the deductible floor and cap?",
+    "expected_policy": "UW-005",
+    "expected_text": ["EUR 100,000 minimum", "capped at EUR 500,000"]
+  },
+  {
+    "question": "What evidence is needed for a coastal lithium-battery warehouse? Can a flood report older than 12 months be used?",
+    "expected_policy": "UW-006",
+    "expected_text": ["older than 12 months", "battery inventory", "five-year loss history"]
+  },
+  {
+    "question": "Does approval to quote mean the insurance is bound, and can a broker or agent bind the warehouse?",
+    "expected_policy": "UW-004",
+    "expected_text": ["not bound insurance", "cannot bind", "effective date"]
+  },
+  {
+    "question": "Does Caldova publish a premium rate for the coastal lithium-battery warehouse?",
+    "expected_policy": "UW-005",
+    "expected_text": ["not published", "must not invent a premium"]
+  },
+  {
+    "question": "Does this property knowledge base establish that Harbor Quay already has an approved customer policy?",
+    "expected_policy": "UW-007",
+    "expected_text": ["cannot be bound", "not a binding confirmation"]
+  }
+]

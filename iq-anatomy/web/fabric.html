@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Fabric IQ · IQ Anatomy</title>
+  <link rel="stylesheet" href="/atlas.css"><script defer src="/mock.js"></script><script defer src="/series.js"></script><script defer src="/fabric.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">Index</a><a href="/fabric/" aria-current="page">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a></nav>
+    <div class="mast-tools">
+      <label class="picker">Specimen <select id="ontology" disabled></select></label>
+      <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
+    </div>
+  </header>
+  <p class="slip" id="locked" role="status" hidden></p>
+  <div class="stage">
+    <main class="book" id="book" aria-label="Chapter I, Fabric IQ" data-title="Chapter I · Fabric IQ" data-folio="2" data-figure="1">
+      <section class="spread" id="page-opening">
+        <div class="page verso">
+          <header class="running" aria-hidden="true"><span class="folio">2</span><span>IQ Anatomy</span></header>
+          <div class="page-body opener">
+            <p class="kicker">Chapter I</p>
+            <h1 class="title" tabindex="-1">Fabric IQ</h1>
+            <p class="lede">A Fabric ontology names business types, their keys and relationships, and binds them to live lakehouse tables. This chapter follows one signed-in request into the ontology's native MCP endpoint and back out with an answer.</p>
+          </div>
+        </div>
+        <div class="page recto">
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">3</span></header>
+          <div class="page-body">
+            <h2 class="toc-head">Plates in this chapter</h2>
+            <ol class="toc" id="toc"></ol>
+            <p class="ornament" aria-hidden="true">❦</p>
+            <p class="note">Turn with ← and →, Page Up and Page Down, or a page corner. Each plate pairs one concept with a live specimen from the ontology chosen above.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="developer-guide" class="dev-guide" aria-labelledby="guide-title" hidden>
+      <div class="guide-head"><h2 id="guide-title">Developer guide</h2><button class="icon" id="guide-close" aria-label="Close developer guide">&times;</button></div>
+      <details id="dev-binding" name="dev-chapter" open><summary>1. Bind a schema to data</summary>
+        <p>A Fabric ontology maps business types, keys, properties and relationships to data in a workspace. <code>Asset</code> is a type; Pump B is an instance. The Site/Asset sample maps <code>demo_assets.site_id</code> to <code>demo_sites.site_id</code>. Wide World Importers uses a separate sales model.</p>
+        <p>Seed or ingest the lakehouse first; deploy the ontology and bind its backing tables in the target workspace. A valid definition does not prove that the SQL endpoint metadata or data bindings are ready. Unlike the Foundry document graph, this route does not extract edges from chunks or require an embedding index.</p>
+        <a href="https://learn.microsoft.com/fabric/iq/ontology/overview" target="_blank" rel="noopener noreferrer">Fabric ontology</a></details>
+      <details id="dev-identity" name="dev-chapter"><summary>2. Identity and endpoint</summary>
+        <p>The helper requests a delegated Fabric/Power BI audience token from Azure CLI. The explicit identity step decodes selected claims for inspection, not authorization. Fabric verifies the token and enforces the user's access. The browser never receives the bearer token.</p>
+        <pre>POST /v1/mcp/dataPlane/workspaces/{workspaceId}/items/{ontologyId}/ontologyEndpoint</pre>
+        <p>Use the physical workspace and ontology item GUIDs, not logical IDs or display names. Read the redacted exchange for the selected target.</p></details>
+      <details id="dev-session" name="dev-chapter"><summary>3. Negotiate and discover</summary>
+        <p><code>initialize</code> negotiates the protocol and capabilities. <code>notifications/initialized</code> acknowledges that agreement; it has no JSON-RPC id. An HTTP 202 is not an ontology answer. An RPC id correlates one response, not an entire session.</p>
+        <p>If Fabric issues <code>Mcp-Session-Id</code>, the helper keeps it server-side for that target. <code>tools/list</code> returns input schemas. A capability such as <code>tools.listChanged: false</code> describes notification support, not whether the data can change.</p></details>
+      <details id="dev-schema" name="dev-chapter"><summary>4. Inspect the semantic model</summary>
+        <p><code>tools/call</code> with <code>list_ontology_entities</code> returns entity properties, key columns and backing mappings. Use these to interpret a join. <code>list_ontology_rules</code> exposes optional business definitions. An empty rule list and a failed tool call are different outcomes.</p></details>
+      <details id="dev-query" name="dev-chapter"><summary>5. Query facts vs. generate SQL</summary>
+        <p><code>ask_ontology</code> takes the unchanged business question in <code>request</code>. Check the returned answer and its source context. Discovery alone doesn't prove the tables are reachable.</p>
+        <p><strong>SQL</strong> sends a separate request to the same tool naming SQL and the lakehouse SQL analytics endpoint. It shows the query Fabric generated for inspection or copying. It neither executes that SQL nor claims it is the execution trace of a preceding answer.</p></details>
+    </aside>
+  </div>
+  <nav class="pager" aria-label="Pages">
+    <button class="turn" id="prev">‹ Previous</button>
+    <ol class="contents" id="contents"></ol>
+    <span class="folios" id="folios" aria-hidden="true"></span>
+    <button class="turn" id="next">Next ›</button>
+  </nav>
+  <span class="sr" id="status" role="status"></span>
+  <dialog id="help" aria-labelledby="help-title"><div class="dialog-head"><h2 id="help-title"></h2><button class="icon" aria-label="Close help" autofocus>&times;</button></div><div id="help-content"></div></dialog>
+</body>
+</html>

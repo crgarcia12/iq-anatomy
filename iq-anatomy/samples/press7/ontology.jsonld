@@ -1,0 +1,14 @@
+{
+  "@context": {
+    "owl": "http://www.w3.org/2002/07/owl#",
+    "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
+    "ops": "https://schema.search.azure.com/entities#"
+  },
+  "@graph": [
+    {"@id": "ops:Asset", "@type": "owl:Class", "rdfs:comment": "A named piece of production equipment. Keep its full asset name, including its number."},
+    {"@id": "ops:Site", "@type": "owl:Class", "rdfs:comment": "A named industrial site where equipment is installed."},
+    {"@id": "ops:Supplier", "@type": "owl:Class", "rdfs:comment": "A named service provider responsible for maintaining a site."},
+    {"@id": "ops:locatedAt", "@type": "owl:ObjectProperty", "rdfs:domain": {"@id": "ops:Asset"}, "rdfs:range": {"@id": "ops:Site"}, "rdfs:comment": "The asset is installed at this site."},
+    {"@id": "ops:maintainedBy", "@type": "owl:ObjectProperty", "rdfs:domain": {"@id": "ops:Site"}, "rdfs:range": {"@id": "ops:Supplier"}, "rdfs:comment": "The supplier is responsible for maintenance at this site."}
+  ]
+}

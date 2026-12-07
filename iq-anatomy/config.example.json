@@ -1,0 +1,51 @@
+{
+  "fabric": {
+    "wwi": {
+      "label": "Wide World Importers",
+      "workspaceName": "demo-data-dev",
+      "ontologyName": "WideWorldImportersOntology",
+      "workspace": "<physical-workspace-guid>",
+      "ontology": "<physical-ontology-item-guid>",
+      "questions": [
+        "Which salesperson has the highest total sales including tax?",
+        "Which supplier has the largest total ordered quantity?",
+        "Which stock item has the highest total profit?",
+        "Which 5 customers have the highest total sales including tax?"
+      ]
+    },
+    "sites": {
+      "label": "Sites and assets",
+      "workspaceName": "demo-data-dev",
+      "ontologyName": "ScenarioOntology",
+      "workspace": "<physical-workspace-guid>",
+      "ontology": "<physical-ontology-item-guid>",
+      "questions": [
+        "Which assets currently have Status Maintenance, and at which site is each one located?",
+        "How many assets does each site have?",
+        "List every asset with its status and site."
+      ]
+    }
+  },
+  "foundry": {
+    "endpoint": "https://your-search-service.search.windows.net",
+    "kb": "your-knowledge-base",
+    "documents": "your-onelake-source",
+    "ontology": "your-fabric-ontology-source",
+    "graph_endpoint": "https://your-graph-search-service.search.windows.net",
+    "graph_source": "your-press7-blob-source",
+    "graph_base": "your-press7-knowledge-base"
+  },
+  "workiq": {
+    "tenant": "<demo-tenant-guid>",
+    "account": "demo.user@contoso.onmicrosoft.com",
+    "browser": "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
+    "browser_profile": "<profile-directory-signed-in-as-the-demo-user>",
+    "plugin_knowledge_bases": [
+      {"service": "your-search-service", "name": "your-knowledge-base"}
+    ],
+    "questions": [
+      "What are the main topics in my recent meetings and emails?",
+      "What did my team decide about the release this week?"
+    ]
+  }
+}
