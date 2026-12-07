@@ -6,6 +6,29 @@ The **Real / Mock** selector applies to all chapters and persists across navigat
 
 ## Open the book
 
+### GitHub Pages (mock only)
+
+The published book runs entirely in the browser. Mock mode is locked on: no
+configuration, private launcher, sign-in, backend, or API calls are used.
+All three chapters keep their authored answers and request/response traces.
+
+Build the static site from the repository root:
+
+```shell
+python build_pages.py
+```
+
+Only the public book assets are exported to `dist`; local configuration, keys,
+data packages, and Python backends are excluded. Links work beneath a GitHub
+Pages repository path. The exported pages also block API connections with CSP.
+
+In repository **Settings > Pages**, select **GitHub Actions** as the publishing
+source. The **Publish mock book** workflow publishes changes to `main`, or can
+be run manually. For a local preview, run `python -m http.server 8767 --directory dist`
+and open `http://localhost:8767`.
+
+### Local book (Real / Mock)
+
 From this folder, with Python 3.10 or later:
 
 ```shell

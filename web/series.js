@@ -2,24 +2,29 @@
 const Anatomy = (() => {
   const storage = "iq-anatomy-access";
   const modeStorage = "iq-anatomy-mode";
-  const mock = localStorage.getItem(modeStorage) === "mock";
+  const mockOnly = document.documentElement.dataset.mode === "mock-only";
+  const mock = mockOnly || localStorage.getItem(modeStorage) === "mock";
   const mast = document.querySelector(".mast");
   const tools = mast.querySelector(".mast-tools") || el(mast,"div",null,"mast-tools");
   const label = el(tools,"label","Mode ","picker");
   const mode = el(label,"select");
   mode.setAttribute("aria-label","Mode");
-  mode.add(new Option("Real","real")); mode.add(new Option("Mock","mock"));
+  if (!mockOnly) mode.add(new Option("Real","real"));
+  mode.add(new Option("Mock","mock"));
   mode.value = mock ? "mock" : "real";
-  mode.onchange = () => {
-    localStorage.setItem(modeStorage,mode.value);
-    location.reload();
-  };
-  window.addEventListener("storage",event => {
-    if (event.key === modeStorage) location.reload();
-  });
+  mode.disabled = mockOnly;
+  if (!mockOnly) {
+    mode.onchange = () => {
+      localStorage.setItem(modeStorage,mode.value);
+      location.reload();
+    };
+    window.addEventListener("storage",event => {
+      if (event.key === modeStorage) location.reload();
+    });
+  }
   let requests = 0;
-  let key = sessionStorage.getItem(storage);
-  if (/^#[A-Za-z0-9_-]{43}$/.test(location.hash)) {
+  let key = mockOnly ? null : sessionStorage.getItem(storage);
+  if (!mockOnly && /^#[A-Za-z0-9_-]{43}$/.test(location.hash)) {
     key = location.hash.slice(1);
     sessionStorage.setItem(storage,key);
     history.replaceState(null,"",location.pathname + location.search);
@@ -342,7 +347,8 @@ const Book = (() => {
   const reduce = matchMedia("(prefers-reduced-motion: reduce)");
   const narrow = matchMedia("(max-width: 900px)");
   const ease = "cubic-bezier(.645,.045,.355,1)";
-  const order = ["/","/fabric/","/foundry/","/workiq/"];
+  const home = new URL(document.querySelector(".brand").href,location.href).pathname;
+  const order = [home,...["fabric","foundry","workiq"].map(chapter => home + chapter + "/")];
   let controller = null;
 
   function frame(book) {

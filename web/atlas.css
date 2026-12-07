@@ -69,9 +69,9 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .spread.under { z-index:1; }
 .page { position:relative; display:flex; flex-direction:column; min-width:0; min-height:0; overflow:hidden; padding-bottom:26px; color:var(--ink); background-color:var(--paper); }
 .verso { border-radius:5px 0 0 5px;
-  background-image:linear-gradient(to left,rgba(72,48,20,.3),rgba(72,48,20,.1) 3%,rgba(72,48,20,0) 10%),linear-gradient(to right,rgba(72,48,20,.12),rgba(72,48,20,0) 3%),url(/paper.svg); }
+  background-image:linear-gradient(to left,rgba(72,48,20,.3),rgba(72,48,20,.1) 3%,rgba(72,48,20,0) 10%),linear-gradient(to right,rgba(72,48,20,.12),rgba(72,48,20,0) 3%),url(paper.svg); }
 .recto { border-radius:0 5px 5px 0;
-  background-image:linear-gradient(to right,rgba(72,48,20,.32),rgba(72,48,20,.1) 3%,rgba(72,48,20,0) 10%),linear-gradient(to left,rgba(72,48,20,.12),rgba(72,48,20,0) 3%),url(/paper.svg); }
+  background-image:linear-gradient(to right,rgba(72,48,20,.32),rgba(72,48,20,.1) 3%,rgba(72,48,20,0) 10%),linear-gradient(to left,rgba(72,48,20,.12),rgba(72,48,20,0) 3%),url(paper.svg); }
 .lifted { visibility:hidden; }
 .running { flex:none; display:flex; justify-content:space-between; align-items:baseline; gap:12px; margin:0 clamp(22px,3.2vw,52px); padding:15px 0 6px;
   color:var(--muted); border-bottom:1px solid var(--rule); font-size:15px; white-space:nowrap; overflow:hidden; font-variant-caps:all-small-caps; letter-spacing:.14em; }
@@ -235,7 +235,7 @@ table.kv th { width:34%; font-weight:600; font-variant-caps:all-small-caps; lett
 
 /* Developer guide: a loose annotated sheet beside the book. */
 .dev-guide { position:relative; z-index:3; min-height:0; overflow:auto; padding:0 22px 16px 40px; color:var(--ink); font-size:16px; overflow-wrap:anywhere; scroll-padding-top:64px; border-radius:4px;
-  background:linear-gradient(to right,transparent 27px,rgba(155,45,32,.5) 27px 28.5px,transparent 28.5px),url(/paper.svg) var(--paper-hi);
+  background:linear-gradient(to right,transparent 27px,rgba(155,45,32,.5) 27px 28.5px,transparent 28.5px),url(paper.svg) var(--paper-hi);
   box-shadow:0 26px 50px -22px rgba(0,0,0,.85),0 6px 16px rgba(0,0,0,.35); }
 .guide-head { position:sticky; top:0; z-index:1; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:14px 0 10px; background:var(--paper-hi); border-bottom:1px solid var(--rule); }
 .guide-head h2 { color:var(--rubric); font-size:15px; font-weight:600; font-variant-caps:all-small-caps; letter-spacing:.22em; }
@@ -245,7 +245,7 @@ table.kv th { width:34%; font-weight:600; font-variant-caps:all-small-caps; lett
 .dev-guide summary { width:100%; color:var(--ink); font-weight:600; }
 .dev-guide p,.dev-guide pre { margin:8px 0; }
 dialog { width:min(460px,calc(100% - 32px)); max-height:85dvh; padding:20px 22px; color:var(--ink); overflow-wrap:anywhere;
-  background:url(/paper.svg) var(--paper-hi); border:1px solid var(--rule-strong); border-radius:4px; box-shadow:0 24px 60px rgba(0,0,0,.5); }
+  background:url(paper.svg) var(--paper-hi); border:1px solid var(--rule-strong); border-radius:4px; box-shadow:0 24px 60px rgba(0,0,0,.5); }
 dialog::backdrop { background:rgba(20,15,10,.55); }
 .dialog-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
 .dialog-head h2 { font-size:22px; font-weight:500; }
@@ -269,7 +269,7 @@ dialog::backdrop { background:rgba(20,15,10,.55); }
   .book { width:100%; height:max(540px,80dvh); }
   .binding { inset:-8px -10px -12px; }
   .edges,.corner { display:none; }
-  .spread { display:block; overflow:auto; background:url(/paper.svg) var(--paper); border-radius:5px; scrollbar-width:thin; }
+  .spread { display:block; overflow:auto; background:url(paper.svg) var(--paper); border-radius:5px; scrollbar-width:thin; }
   .page,.verso,.recto { display:block; overflow:visible; padding-bottom:0; background:none; border-radius:0; }
   .page-body { overflow:visible; }
   .recto { border-top:1px solid var(--rule); }
