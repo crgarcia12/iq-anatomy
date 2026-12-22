@@ -4,6 +4,7 @@ import base64
 import hashlib
 import hmac
 import http.server
+import io
 import json
 from pathlib import Path
 import re
@@ -15,12 +16,21 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from uuid import UUID
+import zipfile
 
 from foundry import PluginKnowledge
 from wire import PROTOCOL, NoRedirect, Problem, exchange, safe
 
 ENDPOINT = "https://workiq.svc.cloud.microsoft/mcp"
 METADATA = "https://workiq.svc.cloud.microsoft/.well-known/oauth-protected-resource/mcp"
+A2A = "https://workiq.svc.cloud.microsoft/a2a"
+A2A_METADATA = "https://workiq.svc.cloud.microsoft/.well-known/oauth-protected-resource/a2a"
+A2A_CARD = A2A + "/.well-known/agent-card.json"
+# Discovery returns skill packages as opaque Work IQ catalog links; only these links receive the Work IQ token.
+ARTIFACT = re.compile(re.escape("https://workiq.svc.cloud.microsoft/api/catalogs/artifact-references/") +
+                      r"[A-Za-z0-9_-]{1,4000}")
+ARTIFACT_LIMIT = 4_000_000
+TEXT_FILES = (".md", ".markdown", ".txt", ".json", ".yaml", ".yml", ".csv", ".xml", ".html")
 # The public client and loopback port declared by the official `workiq` plugin's hosted MCP configuration.
 CLIENT = "ba081686-5d24-4bc6-a0d6-d034ecffed87"
 SCOPE = "fdcc1f02-fc51-4226-8753-f668596af7f7/WorkIQAgent.Ask"
@@ -28,6 +38,8 @@ REDIRECT_PORT = 12798
 PROTOCOLS = {"2025-11-25", "2025-06-18", "2025-03-26"}
 WRITES = {"do_action", "create_entity", "update_entity", "delete_entity", "upload_blob"}
 READS = {"retrieve", "ask", "list_agents", "fetch", "search_paths", "get_schema", "call_function", "fetch_blob"}
+# Work IQ annotates ask as destructive while documenting that it cannot make changes; only the Ask plate may call it.
+DELEGATION = "ask"
 STRATEGIES = ("grounding", "copilot")
 
 
@@ -41,6 +53,25 @@ def claims_of(token):
 
 def first_line(text):
     return str(text or "").strip().splitlines()[0][:300] if str(text or "").strip() else ""
+
+
+def unpack(raw):
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(raw))
+    except zipfile.BadZipFile as error:
+        raise Problem("The skill package is not a readable ZIP file.") from error
+    with archive:
+        entries = [info for info in archive.infolist() if not info.is_dir()]
+        if len(entries) > 200 or sum(info.file_size for info in entries) > 20_000_000:
+            raise Problem("The skill package is too large to display.")
+        files, budget = [], 2_000_000
+        for info in entries:
+            item = {"name": info.filename, "size": info.file_size}
+            if info.filename.lower().endswith(TEXT_FILES) and info.file_size <= min(budget, 500_000):
+                item["text"] = archive.read(info).decode("utf-8", errors="replace")
+                budget -= info.file_size
+            files.append(item)
+        return files
 
 
 class Callback(http.server.BaseHTTPRequestHandler):
@@ -205,6 +236,7 @@ class WorkIQ:
         self.auth = WorkSignIn(tenant, account, browser, profile, client)
         self.knowledge = PluginKnowledge(config.get("plugin_knowledge_bases", []), _auth, tenant)
         self.plugins = []
+        self.skills = []
         self.public = {"account": account, "questions": questions, "endpoint": ENDPOINT, "strategies": list(STRATEGIES),
                        "client": client, "official": client == CLIENT,
                        "pluginKnowledge": bool(self.knowledge.targets)}
@@ -299,16 +331,98 @@ class WorkIQ:
             return False
         return notes.get("readOnlyHint") is True or tool.get("name") in READS
 
-    def call(self, trace, name, arguments):
+    def call(self, trace, name, arguments, delegate=False):
         tool = self.catalog(trace).get(name)
         if tool is None:
             raise Problem(f"This tenant's Work IQ catalog does not advertise {name}.")
-        if not self.readable(tool):
+        if not self.readable(tool) and not (delegate and name == DELEGATION):
             raise Problem(f"{name} can change Microsoft 365 data. This analyser only calls read-only tools.")
         accepted = (tool.get("inputSchema") or {}).get("properties")
         if isinstance(accepted, dict):
             arguments = {k: v for k, v in arguments.items() if k in accepted}
         return self.send(trace, "tools/call", {"name": name, "arguments": arguments})
+
+    @staticmethod
+    def download(trace, url, headers):
+        entry = {"request": {"method": "GET", "url": safe(url), "body": None,
+                             "headers": {k: "[redacted]" if k == "Authorization" else v for k, v in headers.items()}}}
+        trace.append(entry)
+        start = time.monotonic()
+        try:
+            try:
+                res = urllib.request.build_opener(NoRedirect()).open(
+                    urllib.request.Request(url, headers=headers), timeout=60)
+            except urllib.error.HTTPError as error:
+                res = error
+            with res:
+                status, mime, location = res.status, res.headers.get("Content-Type", ""), res.headers.get("Location")
+                raw = res.read(ARTIFACT_LIMIT + 1)
+        except OSError as error:
+            raise Problem(f"The skill package download failed: {error}") from error
+        entry["response"] = {"http": status, "contentType": mime, "ms": round((time.monotonic() - start) * 1000),
+                             "bytes": len(raw), **({"Location": safe(location)} if location else {})}
+        if len(raw) > ARTIFACT_LIMIT:
+            raise Problem("The skill package exceeds the 4 MB display limit.")
+        return status, mime, raw, location
+
+    def agent_card(self, trace):
+        status, _, metadata = self.plain(trace, A2A_METADATA)
+        if status != 200 or not isinstance(metadata, dict) or metadata.get("resource") != A2A:
+            raise Problem("The A2A protected-resource metadata does not describe the Work IQ A2A endpoint.")
+        with self.lock:
+            self.auth.sign_in()
+        card, _, _ = exchange(self.auth, trace, A2A_CARD, audience=None)
+        return {"metadata": metadata, "card": card}
+
+    def skill(self, trace, intent, selected):
+        if selected is not None and (not isinstance(selected, str) or len(selected) > 300):
+            raise Problem("Choose a discovered skill.")
+        if not self.skills or (selected and all(s["identifier"] != selected for s in self.skills)):
+            self.run(trace, "discover", {"text": intent})
+        with self.lock:
+            chosen = next((s for s in self.skills if s["identifier"] == selected), None) if selected else (
+                self.skills[0] if self.skills else None)
+            listed = self.public_skills()
+        if chosen is None:
+            raise Problem("That skill was not returned by discovery for this intent." if selected else
+                          "Work IQ discovery returned no skill reference for this intent.")
+        return {**self.artifact(trace, chosen["url"]), "skill": {k: chosen[k] for k in ("identifier", "name", "summary")},
+                "skills": listed}
+
+    def public_skills(self):
+        # Package links stay in the helper: the browser chooses a skill by identifier only.
+        return [{k: s[k] for k in ("identifier", "name", "summary")} for s in self.skills]
+
+    def artifact(self, trace, url):
+        status, mime, raw, location = self.download(trace, url, {"Authorization": "Bearer " + self.auth.get(),
+                                                                "Accept": "*/*"})
+        if status in (301, 302, 303, 307, 308) and location:
+            target = urllib.parse.urljoin(url, location)
+            if urllib.parse.urlsplit(target).scheme != "https":
+                raise Problem("The skill package redirect is not HTTPS; it was not followed.")
+            # The Work IQ token stays with Work IQ; a redirect target receives no authorization.
+            status, mime, raw, _ = self.download(trace, target, {"Accept": "*/*"})
+        response = trace[-1]["response"]
+        text = raw.decode("utf-8", errors="replace")
+        if status != 200:
+            try:
+                response["body"] = safe(json.loads(text))
+            except ValueError:
+                response["body"] = safe(text[:2000])
+            raise Problem(f"Work IQ returned HTTP {status} for this skill reference.")
+        result = {"contentType": mime, "sizeBytes": len(raw)}
+        if raw[:4] == b"PK\x03\x04" or "zip" in mime.lower():
+            result["files"] = unpack(raw)
+            response["body"] = {"files": [{"name": f["name"], "size": f["size"]} for f in result["files"]]}
+        elif "json" in mime.lower():
+            try:
+                result["json"] = response["body"] = safe(json.loads(text))
+            except ValueError as error:
+                raise Problem("Work IQ labelled the skill package JSON, but it is not valid JSON.") from error
+        else:
+            result["text"] = text[:200_000]
+            response["body"] = safe(text[:2000])
+        return {"artifact": result}
 
     def run(self, trace, action, args):
         if action == "challenge":
@@ -319,13 +433,18 @@ class WorkIQ:
                 if switch:
                     self.session = None
                     self.plugins = []
+                    self.skills = []
                 claims = self.auth.sign_in(switch=switch)
             fields = ("name", "preferred_username", "upn", "tid", "aud", "azp", "appid", "scp", "exp")
             return {"claims": {k: claims[k] for k in fields if k in claims}}
+        if action == "a2a":
+            return self.agent_card(trace)
         text = args.get("text", "")
-        if action in ("retrieve", "ask", "paths", "fetch", "discover", "plugin-query") and (
+        if action in ("retrieve", "ask", "paths", "fetch", "untrusted", "discover", "skill", "plugin-query") and (
                 not isinstance(text, str) or not 1 <= len(text.strip()) <= 2000):
             raise Problem("Enter text of 1 to 2000 characters.")
+        if action == "skill":
+            return self.skill(trace, text.strip(), args.get("skill") or None)
         if action == "plugin-query":
             if len(text.strip()) > 400:
                 raise Problem("Enter a Foundry question of 1 to 400 characters.")
@@ -339,12 +458,16 @@ class WorkIQ:
                     raise Problem("Discover business plugins and choose one enabled Foundry knowledge reference.")
                 plugin = candidates[0]
             return {**self.knowledge.query(trace, plugin["reference"], text.strip()), "plugins": self.plugins}
-        if action not in ("initialize", "tools", "retrieve", "ask", "agents", "paths", "fetch", "call", "discover"):
+        if action not in ("initialize", "tools", "retrieve", "ask", "agents", "paths", "fetch", "untrusted", "call",
+                          "discover"):
             raise Problem("Unknown Work IQ action.")
         if action == "retrieve" and args.get("strategy") not in STRATEGIES:
             raise Problem("Choose the grounding or copilot retrieval strategy.")
-        if action == "fetch" and (not re.fullmatch(r"/[^\s#]{0,1999}", text.strip()) or "://" in text):
+        if action in ("fetch", "untrusted") and (not re.fullmatch(r"/[^\s#]{0,1999}", text.strip()) or "://" in text):
             raise Problem("Enter one server-relative entity path that starts with /, such as /me.")
+        context = args.get("query")
+        if action == "untrusted" and (not isinstance(context, str) or not 1 <= len(context.strip()) <= 400):
+            raise Problem("Describe the task in 1 to 400 characters; it opts the fetch into inspection.")
         if action == "call" and (not isinstance(args.get("tool"), str) or not isinstance(args.get("arguments"), dict)):
             raise Problem("Choose a tool and supply its arguments as a JSON object.")
         with self.lock:
@@ -355,7 +478,7 @@ class WorkIQ:
                 self.session["tools"] = None
                 self.catalog(trace)
             elif action == "discover":
-                self.plugins = []
+                self.plugins, self.skills = [], []
                 result = self.call(trace, "discover", {"intent": text.strip(), "top": 10})
                 entries = (result.get("structuredContent") or {}).get("entries")
                 if not isinstance(entries, list):
@@ -363,6 +486,11 @@ class WorkIQ:
                 for entry in entries:
                     data = entry.get("data") or {}
                     reference = data.get("uri")
+                    if (isinstance(reference, dict) and reference.get("$type") == "MicrosoftIQSkillReference"
+                            and isinstance(reference.get("url"), str) and ARTIFACT.fullmatch(reference["url"])):
+                        self.skills.append({"identifier": entry.get("identifier") or "", "name": entry.get("displayName") or "",
+                                            "summary": data.get("summary", ""), "url": reference["url"]})
+                        continue
                     if (not isinstance(reference, dict)
                             or reference.get("$type") != "FoundryIQKnowledgeBaseReference"):
                         continue
@@ -376,17 +504,22 @@ class WorkIQ:
             elif action == "retrieve":
                 self.call(trace, "retrieve", {"query": text.strip(), "strategy": args["strategy"]})
             elif action == "ask":
-                self.call(trace, "ask", {"question": text.strip()})
+                self.call(trace, "ask", {"question": text.strip()}, delegate=True)
             elif action == "agents":
                 self.call(trace, "list_agents", {})
             elif action == "paths":
                 self.call(trace, "search_paths", {"query": text.strip()})
             elif action == "fetch":
                 self.call(trace, "fetch", {"entityUrls": [text.strip()]})
+            elif action == "untrusted":
+                accepted = (self.catalog(trace).get("fetch") or {}).get("inputSchema") or {}
+                if "query" not in (accepted.get("properties") or {}):
+                    raise Problem("This tenant's fetch tool does not advertise query, so inspection cannot be requested.")
+                self.call(trace, "fetch", {"entityUrls": [text.strip()], "query": context.strip()})
             elif action == "call":
                 self.call(trace, args["tool"], args["arguments"])
         tools = self.session.get("tools") if self.session else None
-        return {**({"plugins": self.plugins} if action == "discover" else {}),
+        return {**({"plugins": self.plugins, "skills": self.public_skills()} if action == "discover" else {}),
                 "tools": [{"name": n, "read": self.readable(t), "description": t.get("description", ""),
                            "annotations": t.get("annotations") or {}, "inputSchema": t.get("inputSchema") or {}}
                           for n, t in tools.items()] if tools else None}

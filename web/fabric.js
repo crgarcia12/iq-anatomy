@@ -12,6 +12,8 @@ const anatomy = {w:640,h:400,view:[0,62,640,330],parts:[
   {id:"tables",shape:"store",x:462,y:336,w:128,h:44,label:"Lakehouse tables",at:[382,380],anchor:"end"},
   {id:"answer",shape:"doc",x:600,y:128,w:46,h:58,label:"Answer",at:[600,84]},
   {id:"sql",shape:"tablet",x:588,y:262,w:54,h:40,glyph:"SQL",label:"Not executed",at:[588,308]},
+  {id:"graph",shape:"graph",x:170,y:350,rx:60,ry:26,nodes:[["",-30,0],["",0,6],["",30,-2]],links:[[0,1],[1,2]],
+    label:"Graph",at:[100,322]},
 ],vessels:[
   {id:"v-user",from:"user",to:"token"},
   {id:"v-request",from:"token",to:"endpoint"},
@@ -19,6 +21,7 @@ const anatomy = {w:640,h:400,view:[0,62,640,330],parts:[
   {id:"v-bind",from:"ontology",to:"tables",label:"bindings",at:[474,294],anchor:"start"},
   {id:"v-answer",from:"ontology",to:"answer"},
   {id:"v-sql",from:"ontology",to:"sql",dashed:true},
+  {id:"v-materialize",from:"tables",to:"graph",label:"materialize",at:[314,330]},
 ]};
 
 const steps = [
@@ -50,7 +53,12 @@ const steps = [
     text:"Generate SQL for the same question. The explorer does not execute it.",
     caption:"The same tool renders SQL (shaded). Nothing executes it.",
     call:"`tools/call` · `ask_ontology`, asking for SQL",marks:["v-sql","sql"]},
+  {id:"graph",tab:"Graph",title:"The materialized graph",action:"Run GQL",guide:"graph",render:renderGraph,gql:true,
+    text:"Query the graph materialized from this ontology. Entities become nodes and relationships edges; GQL traverses them, read only.",
+    caption:"Materialization (shaded) copies bound entities and relationships into a graph model that GQL can traverse.",
+    call:"`POST /v1/workspaces/{id}/graphModels/{id}/executeQuery?beta=true` · `query`",marks:["graph","v-materialize","tables"]},
 ];
+const graphExamples = ["MATCH (n) RETURN TO_JSON_STRING(n) AS node LIMIT 10","MATCH (a)-[e]->(b) RETURN a, e, b LIMIT 10"];
 
 let targets = null, busy = false, running = null;
 const picker = $("#ontology"), status = $("#status"), views = [], questions = [];
@@ -79,14 +87,21 @@ steps.forEach((step,n) => {
     };
     questions.push(input);
   }
+  if (step.gql) {
+    input = el(el(page.recto,"div",null,"controls"),"textarea",null,"gql");
+    input.rows = 3; input.spellcheck = false; input.setAttribute("aria-label","GQL query");
+    input.value = graphExamples[0];
+  }
   const actions = el(page.recto,"div",null,"actions");
   const run = el(actions,"button",step.action,"primary");
-  if (step.query || step.id === "initialize") {
-    help = el(actions,"button",step.query ? "Examples" : "Endpoint","small");
+  if (step.query || step.gql || step.id === "initialize") {
+    help = el(actions,"button",step.query || step.gql ? "Examples" : "Endpoint","small");
     help.setAttribute("aria-haspopup","dialog");
     help.onclick = () => explain(step,input);
   }
-  const view = {step,run,input,help,target,out:el(page.recto,"div",null,"result")};
+  const hint = step.gql ? el(page.recto,"p","","hint") : null;
+  const view = {step,run,input,help,target,hint,out:el(page.recto,"div",null,"result")};
+  if (step.gql) input.oninput = () => view.out.replaceChildren();
   views.push(view);
   run.onclick = () => execute(view);
 });
@@ -98,15 +113,22 @@ function paint() {
   picker.disabled = busy || !targets;
   picker.closest(".picker").hidden = !targets;
   for (const view of views) {
-    view.run.disabled = busy || !targets || !Anatomy.canRun();
+    const noGraph = !!view.step.gql && !!target && !target.graphEndpoint;
+    view.run.disabled = busy || !targets || !Anatomy.canRun() || noGraph;
     view.run.textContent = view === running ? "Running…" : view.step.action;
     if (view.input) view.input.disabled = busy || !targets;
     if (view.help) view.help.disabled = !targets;
     view.target.textContent = target ? `${target.label} · ${target.workspaceName}` : "No ontology connected";
+    if (view.hint) {
+      view.hint.textContent = noGraph ? "Add this ontology's GraphModel item GUID as graph in config.local.json and restart." : "";
+      view.hint.hidden = !noGraph;
+    }
   }
 }
 function choose() {
-  for (const input of questions) input.value = targets[picker.value].questions[0];
+  const target = targets[picker.value];
+  for (const input of questions) input.value = target.questions[0];
+  for (const view of views) if (view.step.gql) view.input.value = (target.graphQueries || graphExamples)[0];
   status.textContent = "";
   for (const view of views) view.out.replaceChildren();
   paint();
@@ -115,15 +137,16 @@ picker.onchange = choose;
 function explain(step,input) {
   const dialog = $("#help"), body = $("#help-content"), target = targets?.[picker.value];
   if (!target) return;
-  $("#help-title").textContent = step.query ? "Example questions" : "Endpoint";
+  $("#help-title").textContent = step.query ? "Example questions" : step.gql ? "Example GQL" : "Endpoint";
   body.replaceChildren();
-  if (!step.query) {
+  if (!step.query && !step.gql) {
     el(body,"p","Every request posts JSON-RPC to the selected ontology's endpoint.");
     el(body,"pre",target.endpoint);
-  } else for (const q of target.questions) {
+  } else for (const q of step.gql ? target.graphQueries || graphExamples : target.questions) {
     const pick = el(body,"button",q,"example"); pick.disabled = busy;
     pick.onclick = () => {input.value = q; input.oninput(); dialog.close(); input.focus();};
   }
+  if (step.gql && target.graphEndpoint) el(body,"pre",target.graphEndpoint);
   dialog.showModal();
 }
 async function execute(view) {
@@ -134,10 +157,11 @@ async function execute(view) {
   if (step.query && (Array.from(q).length < 3 || Array.from(q).length > 2000)) {
     el(out,"p","Enter a question of 3 to 2000 characters.","error"); input.focus(); return;
   }
+  if (step.gql && !q) { el(out,"p","Enter a MATCH query ending in LIMIT.","error"); input.focus(); return; }
   busy = true; running = view; paint(); status.textContent = "Running";
   let exchanges = [];
   try {
-    const reply = await Anatomy.api("fabric/" + step.id,{ontology:picker.value,question:q});
+    const reply = await Anatomy.api("fabric/" + step.id,step.gql ? {ontology:picker.value,gql:q} : {ontology:picker.value,question:q});
     exchanges = reply.exchanges;
     out.innerHTML = step.render(reply);
     if (reply.command) details(out,"Azure CLI command",reply.command);
@@ -254,5 +278,15 @@ function renderSql(data) {
   const rest = fenced ? text.replace(fenced[0], '').trim() : '';
   return `<div class="actions"><strong>Generated SQL</strong><button class="small" data-copy="${esc(sql)}">Copy</button></div>
     <pre>${esc(sql)}</pre>${rest ? `<details><summary>Explanation</summary>${markdown(rest)}</details>` : ''}`;
+}
+
+function renderGraph(data) {
+  const body = last(data), status = body.status || {}, result = body.result || {};
+  const columns = result.columns || [], rows = result.data || [];
+  const cell = (value) => value !== null && typeof value === 'object' ? `<code>${esc(JSON.stringify(value))}</code>` : esc(value);
+  return `<p><strong>${rows.length} rows</strong> · GQL status <code>${esc(status.code)}</code> ${esc(status.description || '')}</p>` +
+    (columns.length ? `<table><thead><tr>${columns.map((c) => `<th>${esc(c.name)}<span class="pill">${esc(c.gqlType)}</span></th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${columns.map((c) => `<td>${cell(r[c.name])}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '') +
+    (status.diagnostics ? `<details><summary>Diagnostics</summary><pre>${esc(JSON.stringify(status.diagnostics, null, 2))}</pre></details>` : '');
 }
 

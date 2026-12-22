@@ -31,6 +31,9 @@ button:disabled { opacity:.45; cursor:not-allowed; }
 .mast { grid-row:1; display:flex; align-items:center; flex-wrap:wrap; gap:6px 24px; padding:10px clamp(16px,3vw,44px) 4px; }
 .brand { color:var(--desk-ink); text-decoration:none; font-size:19px; font-weight:600; letter-spacing:.2em; text-transform:uppercase; }
 .brand:hover,.mast nav a:hover { text-decoration:none; }
+.edition-link { color:var(--desk-ink); padding:5px 10px; border:1px solid var(--desk-line); border-radius:3px;
+  font-size:14px; text-decoration:none; white-space:nowrap; }
+.edition-link:hover { background:rgba(236,226,204,.08); }
 .mast nav { display:flex; flex-wrap:wrap; gap:2px; }
 .mast nav a { padding:5px 10px 7px; color:var(--desk-muted); text-decoration:none; font-size:18px; font-variant-caps:all-small-caps; letter-spacing:.1em; }
 .mast nav a:hover { color:var(--desk-ink); }

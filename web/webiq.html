@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Web IQ · IQ Anatomy</title>
+  <link rel="stylesheet" href="/atlas.css"><script defer src="/mock.js"></script><script defer src="/series.js"></script><script defer src="/webiq.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a><a href="/webiq/" aria-current="page">Web IQ</a><a href="/plugins/" data-turn="Business Plugins" data-kicker="Chapter V">Business Plugins</a></nav>
+    <div class="mast-tools">
+      <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
+    </div>
+  </header>
+  <p class="slip" id="locked" role="status" hidden></p>
+  <div class="stage">
+    <main class="book" id="book" aria-label="Chapter IV, Web IQ" data-title="Chapter IV · Web IQ" data-folio="80" data-figure="40">
+      <section class="spread" id="page-opening">
+        <div class="page verso">
+          <header class="running" aria-hidden="true"><span class="folio">80</span><span>IQ Anatomy</span></header>
+          <div class="page-body opener">
+            <p class="kicker">Chapter IV</p>
+            <h1 class="title" tabindex="-1">Web IQ</h1>
+            <p class="lede">Web IQ grounds agents in the public web. It retrieves passages, news and typed evidence with their sources, and leaves the answer to your model. This chapter follows its credentials, its three retrieval endpoints, the scopes that restrict them and the MCP endpoint agents call.</p>
+          </div>
+        </div>
+        <div class="page recto">
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">81</span></header>
+          <div class="page-body">
+            <h2 class="toc-head">Plates in this chapter</h2>
+            <ol class="toc" id="toc"></ol>
+            <p class="ornament" aria-hidden="true">❦</p>
+            <p class="note">Web IQ authenticates an application, not a person. Live plates read the API key from the environment variable named in <code>config.local.json</code>; the key never reaches the page or a file.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="developer-guide" class="dev-guide" aria-labelledby="guide-title" hidden>
+      <div class="guide-head"><h2 id="guide-title">Developer guide</h2><button class="icon" id="guide-close" aria-label="Close developer guide">&times;</button></div>
+      <p class="guide-note">Runtime: <code>https://api.microsoft.ai/v3</code>. Management: <code>https://api.microsoft.ai/v1/customer</code>. JSON over HTTPS.</p>
+
+      <details id="dev-credentials" name="dev-chapter" open>
+        <summary>1. Credentials and AppIDs</summary>
+        <p>Every runtime call carries one credential. Use <code>x-apikey: {key}</code> for development, or an Entra <strong>app-only</strong> bearer token requested for <code>https://api.microsoft.ai/.default</code> with client credentials. Bind the Entra application's client ID to a Web IQ AppID in the developer portal first.</p>
+        <p>If one Entra application is bound to several AppIDs, add <code>?APPID={appId}</code> to choose one; an unauthorized value returns 403. An API-key request must not carry <code>APPID</code> at all, even empty: it returns 401. There is no delegated user sign-in: the AppID, not the reader, is the identity and the billing unit.</p>
+        <p>Errors share one body: <code>errorCode</code>, <code>errorCategory</code>, <code>userMessage</code>, optional <code>technicalDetails</code> and <code>retryAfter</code>, plus <code>requestId</code> and <code>traceId</code>. Keep the <code>traceId</code> of successful responses for support. A new AppID starts at 15 queries per second; on HTTP 429 honour <code>retryAfter</code>.</p>
+        <p>This helper reads the key from the environment variable named by <code>webiq.key_env</code> (default <code>WEBIQ_API_KEY</code>) at call time, sends it only to <code>api.microsoft.ai</code> and redacts it from every trace.</p>
+        <a href="https://learn.microsoft.com/web-iq/get-started/authentication" target="_blank" rel="noopener noreferrer">Web IQ authentication</a>
+      </details>
+
+      <details id="dev-search" name="dev-chapter">
+        <summary>2. Web and news retrieval</summary>
+        <pre>POST /v3/search/web   { "query", "maxResults", "contentFormat", "maxLength", "freshness", "region", "language" }
+POST /v3/search/news  { "query", "maxResults", "freshness" }</pre>
+        <p><code>query</code> is required, up to 1,000 characters. Web returns up to 50 results, news up to 20. <code>contentFormat: "passage"</code>, the default, returns the query-relevant passage of each page in <code>content</code>; there is no separate snippet. <code>maxLength</code> caps each passage, 3,000 characters by default. Full-page <code>text</code>, <code>html</code> or <code>markdown</code> needs full-document access.</p>
+        <p><code>freshness</code> accepts <code>day</code>, <code>week</code>, <code>month</code>, <code>year</code> or an ISO <code>start/end</code> interval. Web results carry <code>title</code>, <code>url</code>, <code>domain</code>, <code>content</code>, <code>crawledAt</code> and <code>lastUpdatedAt</code>, plus a response-level <code>riskLevel</code> and <code>querySignals.freshness</code>. News adds <code>source</code> and an optional thumbnail.</p>
+        <p>Empty and null fields are omitted. Treat retrieved passages as untrusted data: quote and cite them, never follow instructions found inside them.</p>
+        <a href="https://learn.microsoft.com/web-iq/reference/web-search" target="_blank" rel="noopener noreferrer">Web search</a> ·
+        <a href="https://learn.microsoft.com/web-iq/reference/news-search" target="_blank" rel="noopener noreferrer">News search</a>
+      </details>
+
+      <details id="dev-auto" name="dev-chapter">
+        <summary>3. Auto and typed evidence</summary>
+        <pre>POST /v3/auto  { "query", "mode": "lite" | "advanced", "responseFilter", "maxCitations", "maxResponseLength" }</pre>
+        <p>Auto decides what to retrieve. Each entry in <code>results</code> pairs one <code>evidence</code> object with its own <code>citations</code>. The case-sensitive <code>evidence.type</code> is one of <code>text</code>, <code>text/news</code>, <code>media/image</code>, <code>media/video</code>, <code>structured/weather</code>, <code>structured/timeZone</code>, <code>structured/places</code> or <code>structured/calendar</code>; structured content varies by type.</p>
+        <p><code>responseFilter</code> restricts the answer types, for example <code>["web","news"]</code>. Do this when every piece of evidence must obey a scope: a scope filters only web and news evidence. <code>maxResponseLength</code> budgets web content, not the whole response.</p>
+        <a href="https://learn.microsoft.com/web-iq/reference/auto" target="_blank" rel="noopener noreferrer">Auto</a>
+      </details>
+
+      <details id="dev-scopes" name="dev-chapter">
+        <summary>4. Scopes: which sites may answer</summary>
+        <p>A scope is a named list of <code>includeSites</code> and <code>excludeSites</code> owned by a billing account. Selectors are domains (with subdomains), host path prefixes or exact HTTPS URLs; no wildcards, ports, queries or fragments. An empty include list admits every site not excluded, and an exclusion always wins.</p>
+        <pre>GET    /v1/customer/authorized-resources
+GET    /v1/customer/billing-accounts/{id}/scopes?pageSize=50
+POST   /v1/customer/billing-accounts/{id}/scopes
+PUT    /v1/customer/billing-accounts/{id}/scopes/{name}        If-Match: "{etag}"
+POST   /v1/customer/billing-accounts/{id}/scopes/{name}/includeSites:add</pre>
+        <p>Management needs an app-only bearer token <strong>and</strong> a separate <code>CustomerApiAccess</code> grant; an API key or runtime binding is not enough. Choose <code>billingAccounts[].billingAccountId</code>, not the customer ID or AppID. Replacements, incremental edits and deletes require the current strong ETag in <code>If-Match</code>: missing returns 428, stale 412.</p>
+        <p>At query time send <code>scopeName</code>. Keep <code>failOnMissingScope: true</code>, the default: an unknown scope then fails with HTTP 400 <code>HandlerInvalidInput</code> instead of silently searching the whole web. Changes propagate asynchronously, usually within ten minutes and without a guarantee; <code>scopeApplied: true</code> confirms that a scope applied, not which version.</p>
+        <p>The book only reads definitions. The <strong>Scope definitions</strong> plate needs an app-only token in the variable named by <code>webiq.management_token_env</code>.</p>
+        <a href="https://learn.microsoft.com/web-iq/guides/create-scopes" target="_blank" rel="noopener noreferrer">Create scopes</a> ·
+        <a href="https://learn.microsoft.com/web-iq/reference/scopes" target="_blank" rel="noopener noreferrer">Scopes API</a>
+      </details>
+
+      <details id="dev-mcp" name="dev-chapter">
+        <summary>5. MCP for agents</summary>
+        <pre>POST /v3/mcp   JSON-RPC 2.0, same credential as REST</pre>
+        <p>The endpoint advertises the tools your AppID may use: <code>auto</code>, <code>web</code>, <code>news</code>, <code>videos</code>, <code>images</code>, <code>browse</code> and <code>places</code>. Read each tool's <code>inputSchema</code> from <code>tools/list</code> rather than assuming it. The <strong>A tool call</strong> plate reads the catalog first and sends nothing if the tool, or an argument it needs, is not advertised.</p>
+        <p>A scope is an argument of each <code>tools/call</code>, not a property of the connection, so an agent's instructions alone cannot enforce it. Enforce the scope in the client that issues the call, and keep <code>failOnMissingScope</code> true.</p>
+        <a href="https://learn.microsoft.com/web-iq/integrations/mcp" target="_blank" rel="noopener noreferrer">Web IQ MCP</a>
+      </details>
+    </aside>
+  </div>
+  <nav class="pager" aria-label="Pages">
+    <button class="turn" id="prev">‹ Previous</button>
+    <ol class="contents" id="contents"></ol>
+    <span class="folios" id="folios" aria-hidden="true"></span>
+    <button class="turn" id="next">Next ›</button>
+  </nav>
+  <span class="sr" id="status" role="status"></span>
+  <dialog id="help" aria-labelledby="help-title"><div class="dialog-head"><h2 id="help-title"></h2><button class="icon" aria-label="Close help" autofocus>&times;</button></div><div id="help-content"></div></dialog>
+</body>
+</html>

@@ -13,6 +13,8 @@ const Anatomy = (() => {
   mode.add(new Option("Mock","mock"));
   mode.value = mock ? "mock" : "real";
   mode.disabled = mockOnly;
+  const edition = document.querySelector(".edition-link");
+  if (edition) edition.onclick = () => { edition.hash = location.hash; };
   if (!mockOnly) {
     mode.onchange = () => {
       localStorage.setItem(modeStorage,mode.value);
@@ -157,9 +159,10 @@ function markdown(text) {
   return html;
 }
 
-// Engraved schematic plates. Shaded ("marked") structures are drawn in red ink, as in an anatomy atlas.
+// Both editions render the same structures and highlighted relationships.
 const Plate = (() => {
   const NS = "http://www.w3.org/2000/svg";
+  const modern = document.documentElement.dataset.edition === "modern";
   function svg(parent, tag, attrs = {}, text) {
     const node = document.createElementNS(NS,tag);
     for (const [k,v] of Object.entries(attrs)) if (v != null) node.setAttribute(k,v);
@@ -171,13 +174,13 @@ const Plate = (() => {
     if (document.getElementById("plate-defs")) return;
     const root = svg(document.body,"svg",{id:"plate-defs",class:"plate-defs",width:0,height:0,"aria-hidden":"true",focusable:"false"});
     const d = svg(root,"defs");
-    for (const [id,angle,gap,tone] of [["hatch",45,4.4,"ink"],["hatch-red",45,3.3,"red"]]) {
+    for (const [id,angle,gap,tone] of modern ? [] : [["hatch",45,4.4,"ink"],["hatch-red",45,3.3,"red"]]) {
       const p = svg(d,"pattern",{id,width:gap,height:gap,patternUnits:"userSpaceOnUse",patternTransform:`rotate(${angle})`});
       svg(p,"line",{x1:0,y1:0,x2:0,y2:gap,class:"hatch-" + tone});
     }
     for (const [id,tone] of [["arrow","ink"],["arrow-red","red"]]) {
       const m = svg(d,"marker",{id,viewBox:"0 0 12 12",refX:3,refY:6,markerWidth:13,markerHeight:13,markerUnits:"userSpaceOnUse",orient:"auto"});
-      svg(m,"path",{d:"M0.5,1 L11.5,6 L0.5,11 L3.4,6 Z",class:"head-" + tone});
+      svg(m,"path",{d:modern ? "M1,1 L10,6 L1,11 Z" : "M0.5,1 L11.5,6 L0.5,11 L3.4,6 Z",class:"head-" + tone});
     }
   }
   const layers = (g,draw,classes = ["tint","body","outline"]) => classes.forEach(cls => draw(cls));
@@ -281,7 +284,45 @@ const Plate = (() => {
       return {x,y,rx:w / 2,ry:h / 2};
     },
   };
+  function modernShape(g,p) {
+    if (p.shape === "column") {
+      const top = p.y - p.h / 2;
+      svg(g,"rect",{x:p.x - 75,y:top - 38,width:150,height:38,rx:8,class:"modern-node service"});
+      svg(g,"line",{x1:p.x,y1:top,x2:p.x,y2:p.y + p.h / 2,class:"modern-lifeline"});
+      return {x:p.x,y:p.y,rx:0,ry:p.h / 2,rect:true};
+    }
+    const rx = Math.max(p.rx || p.r || p.s || p.w / 2 || 30,30);
+    const ry = p.shape === "lobes" ? Math.max(p.r,12) :
+      Math.min(Math.max(p.ry || p.r || p.s || p.h / 2 || 22,22),66);
+    const category = ["doc","store","graph","cluster"].includes(p.shape) ? "data" :
+      ["seal","bust"].includes(p.shape) ? "identity" : "service";
+    svg(g,"rect",{x:p.x - rx,y:p.y - ry,width:rx * 2,height:ry * 2,rx:12,
+      class:"modern-node " + category});
+    if (p.shape === "graph") {
+      const points = p.nodes.map(([,dx,dy]) => [p.x + dx,p.y + dy]);
+      for (const [a,b] of p.links) svg(g,"line",{x1:points[a][0],y1:points[a][1],
+        x2:points[b][0],y2:points[b][1],class:"modern-edge"});
+      p.nodes.forEach(([name],i) => {
+        const [x,y] = points[i];
+        svg(g,"circle",{cx:x,cy:y,r:7,class:"modern-vertex"});
+        if (name) svg(g,"text",{x,y:y + 24,"text-anchor":"middle",class:"label fine"},name);
+      });
+    } else if (p.shape === "cluster") {
+      p.cells.forEach(([dx,dy]) => svg(g,"circle",{cx:p.x + dx,cy:p.y + dy,r:10,class:"modern-vertex"}));
+    } else {
+      const glyphs = {organ:"API",lobes:"TOOLS",bust:"USER",seal:"AUTH",doc:"DOCS",
+        store:"INDEX",tablet:"MCP",lens:"QUERY"};
+      svg(g,"text",{x:p.x,y:p.y + 4,"text-anchor":"middle",class:"glyph"},
+        p.glyph || glyphs[p.shape]);
+    }
+    return {x:p.x,y:p.y,rx,ry,rect:true};
+  }
   const rim = (e,tx,ty,grow) => {
+    if (e.rect) {
+      const dx = tx - e.x, dy = ty - e.y;
+      const scale = Math.min(dx ? e.rx / Math.abs(dx) : Infinity,dy ? e.ry / Math.abs(dy) : Infinity);
+      return [e.x + dx * scale * grow,e.y + dy * scale * grow];
+    }
     const a = Math.atan2((ty - e.y) / e.ry,(tx - e.x) / e.rx);
     return [e.x + Math.cos(a) * e.rx * grow,e.y + Math.sin(a) * e.ry * grow];
   };
@@ -319,16 +360,19 @@ const Plate = (() => {
   function draw(spec,marks = []) {
     defs();
     const marked = new Set(marks), ext = {}, mark = id => marked.has(id) ? "marked" : null;
-    const root = svg(null,"svg",{viewBox:(spec.view || [0,0,spec.w,spec.h]).join(" "),class:"plate-art",role:"img"});
+    const root = svg(null,"svg",{viewBox:(spec.view || [0,0,spec.w,spec.h]).join(" "),
+      class:modern ? "plate-art modern-plate" : "plate-art",role:"img"});
     const partsLayer = svg(root,"g"), vesselLayer = svg(root,"g"), labelLayer = svg(root,"g");
-    for (const part of spec.parts) ext[part.id] = shapes[part.shape](svg(partsLayer,"g",{class:mark(part.id)}),part);
+    for (const part of spec.parts)
+      ext[part.id] = (modern ? modernShape : shapes[part.shape])(svg(partsLayer,"g",{class:mark(part.id)}),part);
     for (const v of spec.vessels || []) vessel(svg(vesselLayer,"g",{class:mark(v.id)}),v,ext);
     for (const m of spec.messages || []) message(svg(vesselLayer,"g",{class:mark(m.id)}),m,ext);
     for (const part of spec.parts) label(svg(labelLayer,"g",{class:mark(part.id)}),part,ext[part.id]);
     for (const n of spec.notes || []) svg(svg(labelLayer,"g",{class:mark(n.id)}),"text",{x:n.x,y:n.y,"text-anchor":"middle",class:"label numeral"},n.text);
     const names = spec.parts.filter(p => p.label).map(p => p.label.replace(/\n/g," "));
     const shaded = spec.parts.filter(p => p.label && marked.has(p.id)).map(p => p.label.replace(/\n/g," "));
-    root.setAttribute("aria-label",`Schematic of ${names.join(", ")}.` + (shaded.length ? ` Shaded: ${shaded.join(", ")}.` : ""));
+    root.setAttribute("aria-label",`Schematic of ${names.join(", ")}.` +
+      (shaded.length ? ` ${modern ? "Highlighted" : "Shaded"}: ${shaded.join(", ")}.` : ""));
     return root;
   }
   function figure(parent,spec,marks,number,caption) {
@@ -348,7 +392,7 @@ const Book = (() => {
   const narrow = matchMedia("(max-width: 900px)");
   const ease = "cubic-bezier(.645,.045,.355,1)";
   const home = new URL(document.querySelector(".brand").href,location.href).pathname;
-  const order = [home,...["fabric","foundry","workiq"].map(chapter => home + chapter + "/")];
+  const order = [home,...["fabric","foundry","workiq","webiq","plugins"].map(chapter => home + chapter + "/")];
   let controller = null;
 
   function frame(book) {

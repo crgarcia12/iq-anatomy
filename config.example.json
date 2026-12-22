@@ -19,6 +19,11 @@
       "ontologyName": "ScenarioOntology",
       "workspace": "<physical-workspace-guid>",
       "ontology": "<physical-ontology-item-guid>",
+      "graph": "<materialized-graph-model-item-guid>",
+      "graphQueries": [
+        "MATCH (a:Asset)-[:LocatedAt]->(s:Site) RETURN a.AssetName AS asset, a.Status AS status, s.SiteName AS site LIMIT 20",
+        "MATCH (n) RETURN TO_JSON_STRING(n) AS node LIMIT 10"
+      ],
       "questions": [
         "Which assets currently have Status Maintenance, and at which site is each one located?",
         "How many assets does each site have?",
@@ -46,6 +51,24 @@
     "questions": [
       "What are the main topics in my recent meetings and emails?",
       "What did my team decide about the release this week?"
+    ]
+  },
+  "webiq": {
+    "key_env": "WEBIQ_API_KEY",
+    "management_token_env": "WEBIQ_MANAGEMENT_TOKEN",
+    "scopes": ["your-scope-name"],
+    "questions": [
+      "How should a warehouse store new, sealed lithium-ion batteries?",
+      "storm surge warning coastal ports"
+    ]
+  },
+  "microsoftiq": {
+    "tenant": "<demo-tenant-guid>",
+    "playbooks": [
+      {"label": "Your business plugin", "workspace": "<physical-workspace-guid>", "playbook": "<playbook-item-guid>"}
+    ],
+    "queries": [
+      "Can we insure a coastal warehouse storing lithium batteries, and who must approve it?"
     ]
   }
 }

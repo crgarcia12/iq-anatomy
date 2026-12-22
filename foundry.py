@@ -7,8 +7,10 @@ from wire import PROTOCOL, Problem, exchange
 
 VERSION = "2026-11-01-preview"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,127}\Z")
-QUESTION_ACTIONS = {"retrieve", "ask", "retriever", "graph-ask"}
+QUESTION_ACTIONS = {"retrieve", "effort", "ask", "retriever", "graph-ask"}
 SOURCE_KINDS = {"documents": "indexedOneLake", "ontology": "fabricOntology"}
+EFFORTS = ("minimal", "low", "medium", "auto")
+OUTPUTS = ("extractiveData", "answerSynthesis")
 
 
 class PluginKnowledge:
@@ -224,6 +226,24 @@ class Knowledge:
                        "includeActivity": True, "maxRuntimeInSeconds": 90,
                        "knowledgeSourceParams": params}
             body, _, _ = self.exchange(trace, self.base + "/retrieve", payload, source_auth=True)
+            if any(a.get("error") for a in body.get("activity", [])):
+                raise Problem("A retrieval activity reported an error. Inspect its evidence below.")
+            if not all(isinstance(body.get(k), list) for k in ("response", "activity", "references")):
+                raise Problem("The retrieval response did not contain the expected evidence fields.")
+        elif action == "effort":
+            effort, output = args.get("effort"), args.get("output")
+            if effort not in EFFORTS or output not in OUTPUTS:
+                raise Problem("Choose a reasoning effort and an output mode.")
+            # One semantic intent is valid at every level; minimal rejects messages and auto starts from one intent.
+            payload = {"intents": [{"type": "semantic", "search": q}], "retrievalReasoningEffort": {"kind": effort},
+                       "outputMode": output, "includeActivity": True, "maxRuntimeInSeconds": 90,
+                       "knowledgeSourceParams": [
+                           {"knowledgeSourceName": self.sources["documents"], "kind": SOURCE_KINDS["documents"],
+                            "alwaysQuerySource": True, "includeReferences": True, "includeReferenceSourceData": True,
+                            "failOnError": True},
+                           {"knowledgeSourceName": self.sources["ontology"], "kind": SOURCE_KINDS["ontology"],
+                            "neverQuerySource": True}]}
+            body, _, _ = self.exchange(trace, self.base + "/retrieve", payload)
             if any(a.get("error") for a in body.get("activity", [])):
                 raise Problem("A retrieval activity reported an error. Inspect its evidence below.")
             if not all(isinstance(body.get(k), list) for k in ("response", "activity", "references")):

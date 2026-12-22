@@ -7,8 +7,8 @@
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">IQ Anatomy</a>
-    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">Index</a><a href="/fabric/" aria-current="page">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a></nav>
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">Index</a><a href="/fabric/" aria-current="page">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a><a href="/webiq/" data-turn="Web IQ" data-kicker="Chapter IV">Web IQ</a><a href="/plugins/" data-turn="Business Plugins" data-kicker="Chapter V">Business Plugins</a></nav>
     <div class="mast-tools">
       <label class="picker">Specimen <select id="ontology" disabled></select></label>
       <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
@@ -23,7 +23,7 @@
           <div class="page-body opener">
             <p class="kicker">Chapter I</p>
             <h1 class="title" tabindex="-1">Fabric IQ</h1>
-            <p class="lede">A Fabric ontology names business types, their keys and relationships, and binds them to live lakehouse tables. This chapter follows one signed-in request into the ontology's native MCP endpoint and back out with an answer.</p>
+            <p class="lede">A Fabric ontology names business types, their keys and relationships, and binds them to live lakehouse tables. This chapter follows one signed-in request into the ontology's native MCP endpoint and back out with an answer, then traverses the graph materialized from the same ontology with GQL.</p>
           </div>
         </div>
         <div class="page recto">
@@ -55,6 +55,15 @@
       <details id="dev-query" name="dev-chapter"><summary>5. Query facts vs. generate SQL</summary>
         <p><code>ask_ontology</code> takes the unchanged business question in <code>request</code>. Check the returned answer and its source context. Discovery alone doesn't prove the tables are reachable.</p>
         <p><strong>SQL</strong> sends a separate request to the same tool naming SQL and the lakehouse SQL analytics endpoint. It shows the query Fabric generated for inspection or copying. It neither executes that SQL nor claims it is the execution trace of a preceding answer.</p></details>
+      <details id="dev-graph" name="dev-chapter"><summary>6. Traverse the materialized graph</summary>
+        <p>Every ontology includes an optional graph. Fabric does not build it until you select eligible entity and relationship types and choose <strong>Materialize</strong>: each entity instance becomes a node and each relationship an edge in a <code>GraphModel</code> item. The graph is a loaded copy; wait for a complete refresh before querying, and refresh it, or schedule refreshes, when source rows change.</p>
+        <p>In code, write the four definition parts (<code>graphType</code>, <code>dataSources</code>, <code>graphDefinition</code>, <code>stylingConfiguration</code>) with <code>POST …/graphModels/{id}/updateDefinition</code>, mapping each entity's backing table and key, then start <code>POST …/jobs/refreshGraph/instances</code>. In our traces a refresh of an empty definition was cancelled, and querying before the first load returned <code>GraphNotQueryable</code>.</p>
+        <pre>POST /v1/workspaces/{ws}/graphModels/{graphModel}/executeQuery?beta=true
+{ "query": "MATCH (a)-[e]->(b) RETURN a, e, b LIMIT 10" }</pre>
+        <p>Unlike <code>ask_ontology</code>, no model writes this query: you supply GQL and get a deterministic table. This REST call uses the <code>https://api.fabric.microsoft.com</code> audience, not the MCP endpoint's Power BI audience, and needs a workspace Viewer role with <code>Workspace.Read.All</code>.</p>
+        <p>Read <code>status.code</code>, not the description: <code>00000</code> rows, <code>02000</code> no rows available yet, <code>42000</code> a query error, <code>50000</code> a service error. A <code>02000</code> with <code>result.nextPage</code> means the query is still running: resubmit the same text with <code>&amp;continuationToken=</code> and the token percent-encoded once, until no <code>nextPage</code> remains. Columns carry <code>gqlType</code> and <code>jsonType</code>; <code>INT64</code> values may arrive as strings, and <code>NODE</code> or <code>EDGE</code> columns hold opaque element IDs. Return properties, or <code>TO_JSON_STRING(n)</code> for labels and properties, to read an element. Labels and property names are the ontology's entity, relationship and property names. The book accepts only a <code>MATCH</code> query ending in <code>LIMIT</code> 1–100.</p>
+        <a href="https://learn.microsoft.com/fabric/iq/ontology/how-to-use-ontology-graph" target="_blank" rel="noopener noreferrer">Materialize an ontology graph</a> ·
+        <a href="https://learn.microsoft.com/fabric/graph/gql-query-api" target="_blank" rel="noopener noreferrer">GQL query API</a></details>
     </aside>
   </div>
   <nav class="pager" aria-label="Pages">

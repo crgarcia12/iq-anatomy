@@ -4,14 +4,25 @@ import base64
 import json
 import re
 import threading
+import time
+import urllib.parse
 from uuid import UUID
 
-from wire import FABRIC, PROTOCOL, Problem, exchange
+from wire import FABRIC, FABRIC_API, PROTOCOL, Problem, exchange
 
 SQL_REQUEST = ("queryLanguage: SQL. Execution target: the SQL analytics endpoint of the lakehouse that backs "
                "this ontology. Return the SQL query that answers this question: ")
 TOOLS = {"entities": "list_ontology_entities", "rules": "list_ontology_rules",
          "ask": "ask_ontology", "sql": "ask_ontology"}
+GRAPH_QUERIES = ["MATCH (n) RETURN TO_JSON_STRING(n) AS node LIMIT 10", "MATCH (a)-[e]->(b) RETURN a, e, b LIMIT 10"]
+WRITES = re.compile(r"\b(INSERT|SET|DELETE|REMOVE|CREATE|DROP|MERGE|DETACH)\b", re.I)
+
+
+def graph_query(text):
+    if (not isinstance(text, str) or len(text) > 1800 or not re.match(r"^\s*MATCH\s", text, re.I)
+            or not re.search(r"\bLIMIT\s+(?:[1-9]\d?|100)\s*;?\s*$", text, re.I) or WRITES.search(text)):
+        raise Problem("Enter a read-only MATCH query of up to 1800 characters ending in LIMIT 1 through 100.")
+    return text.strip()
 
 
 class Fabric:
@@ -36,6 +47,17 @@ class Fabric:
             self.targets[key] = {f: item[f] for f in ("label", "workspaceName", "ontologyName", "questions")}
             self.targets[key]["endpoint"] = (f"https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/"
                                              f"{workspace}/items/{ontology}/ontologyEndpoint")
+            if item.get("graph") is not None:
+                try:
+                    graph = UUID(str(item["graph"]))
+                except ValueError as error:
+                    raise Problem(f"Use the physical GraphModel item GUID for {key}.graph.") from error
+                queries = item.get("graphQueries", GRAPH_QUERIES)
+                if not isinstance(queries, list) or not queries:
+                    raise Problem(f"Supply graphQueries for {key} as a list of read-only MATCH queries.")
+                self.targets[key]["graphEndpoint"] = (f"https://api.fabric.microsoft.com/v1/workspaces/{workspace}"
+                                                      f"/graphModels/{graph}/executeQuery?beta=true")
+                self.targets[key]["graphQueries"] = [graph_query(q) for q in queries]
             self.locks[key] = threading.Lock()
 
     def run(self, trace, action, args):
@@ -52,6 +74,26 @@ class Fabric:
             fields = ("name", "upn", "unique_name", "tid", "aud", "appid", "scp", "exp")
             return {"command": f"az account get-access-token --resource {FABRIC}",
                     "claims": {k: claims[k] for k in fields if k in claims}}
+        if action == "graph":
+            url = self.targets[key].get("graphEndpoint")
+            if not url:
+                raise Problem(f"Add the GraphModel item GUID as graph for {key} in config.local.json and restart.")
+            payload = {"query": graph_query(args.get("gql"))}
+            for _ in range(5):
+                body, _, _ = exchange(self.auth, trace, url, payload, audience=FABRIC_API)
+                status, result = body.get("status") or {}, body.get("result") or {}
+                code = str(status.get("code", ""))
+                if code.startswith("02") and result.get("nextPage"):
+                    time.sleep(1)
+                    url = (self.targets[key]["graphEndpoint"] + "&continuationToken=" +
+                           urllib.parse.quote(str(result["nextPage"]), safe=""))
+                    continue
+                if not code.startswith(("00", "01", "02")):
+                    raise Problem(f"GQL status {code or 'missing'}: {status.get('description') or 'the query failed.'}")
+                if result.get("kind") != "TABLE" or not isinstance(result.get("data", []), list):
+                    raise Problem("Fabric did not return a GQL table.")
+                return
+            raise Problem("The GQL query was still pending after five polls. Run it again.")
         if action not in ("initialize", "tools", *TOOLS):
             raise Problem("Unknown Fabric action.")
         question = args.get("question", "")

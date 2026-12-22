@@ -1,5 +1,6 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
+const pluginChapter = document.documentElement.dataset.chapter === "plugins";
 
 const anatomy = {w:640,h:400,view:[0,20,640,380],parts:[
   {id:"entra",shape:"organ",x:150,y:84,rx:46,ry:26,label:"Entra ID",at:[150,44]},
@@ -24,6 +25,9 @@ const pathExamples = ["Calendar events and meetings","Recent email messages and 
 const fetchExamples = ["/me","/me/messages?$top=5&$select=subject,from,receivedDateTime","/me/events?$top=5&$select=subject,start,end",
   "/me/joinedTeams","/me/people?$top=10"];
 const pluginIntent = "Caldova commercial property underwriting: coastal warehouses, lithium batteries, risk appetite and approval authority";
+const pluginIntents = [pluginIntent,"Caldova property underwriting skills and plugins"];
+const untrustedPaths = ["/me/messages?$top=3&$select=subject,bodyPreview,from","/me/events?$top=3&$select=subject,bodyPreview,start"];
+const untrustedContext = "Summarize what my latest messages ask me to do.";
 const pluginQuestions = ["Can Caldova insure a coastal warehouse storing new sealed lithium-ion batteries, and which approvals are required?",
   "For Harbor Quay, with TIV EUR 12 million and PML EUR 4 million, who must approve the coastal battery warehouse?",
   "Can we bind flood-inclusive cover before the site-specific flood assessment is complete?",
@@ -33,14 +37,52 @@ const pluginQuestions = ["Can Caldova insure a coastal warehouse storing new sea
 const pluginAnatomy = {w:640,h:400,parts:[
   {id:"workiq",shape:"organ",x:148,y:100,rx:52,ry:34,label:"Work IQ MCP",at:[148,42]},
   {id:"plugin",shape:"tablet",x:470,y:100,w:100,h:46,glyph:"discover",label:"Business plugin",at:[470,42]},
+  {id:"skill",shape:"doc",x:594,y:198,w:42,h:54,stack:true,glyph:"SKILL",label:"Skill package",at:[636,262],anchor:"end"},
   {id:"azure-user",shape:"bust",x:90,y:300,s:28,label:"Azure CLI user",at:[90,368]},
   {id:"azure-token",shape:"seal",x:252,y:300,r:25,label:"Search token",at:[252,368]},
   {id:"knowledge",shape:"store",x:470,y:300,w:126,h:50,label:"Foundry knowledge base",at:[470,368]},
 ],vessels:[
   {id:"v-plugin",from:"workiq",to:"plugin",label:"discovery result",at:[306,82]},
-  {id:"v-reference",from:"plugin",to:"knowledge",dashed:true,label:"reference only",at:[484,202],anchor:"start"},
+  {id:"v-reference",from:"plugin",to:"knowledge",dashed:true,label:"reference only",at:[456,202],anchor:"end"},
+  {id:"v-skill",from:"plugin",to:"skill",dashed:true,label:"package link",at:[552,140],anchor:"start"},
   {id:"v-azure",from:"azure-user",to:"azure-token"},
   {id:"v-knowledge",from:"azure-token",to:"knowledge",label:"direct retrieval",at:[366,280]},
+]};
+const providerAnatomy = {w:640,h:400,view:[0,40,640,330],parts:[
+  {id:"user",shape:"bust",x:76,y:208,s:30,label:"Signed-in\nuser",at:[76,272]},
+  {id:"endpoint",shape:"organ",x:262,y:208,rx:62,ry:44,label:"Work IQ MCP",at:[262,134]},
+  {id:"instructions",shape:"doc",x:262,y:326,w:42,h:52,label:"instructions",at:[300,352],anchor:"start"},
+  {id:"providers",shape:"cluster",x:494,y:208,rx:96,ry:70,cells:[[-50,-24],[0,-36],[46,-12],[-30,26],[24,32]],
+    label:"Providers",at:[494,118]},
+],vessels:[
+  {id:"v-user",from:"user",to:"endpoint"},
+  {id:"v-route",from:"endpoint",to:"providers",label:"per caller",at:[372,196]},
+  {id:"v-hello",from:"endpoint",to:"instructions",dashed:true,label:"initialize",at:[276,290],anchor:"start"},
+]};
+const a2aAnatomy = {w:640,h:400,view:[0,30,640,330],parts:[
+  {id:"client",shape:"column",x:150,y:214,w:30,h:280,label:"Client",at:[150,48],leader:false},
+  {id:"service",shape:"column",x:490,y:214,w:30,h:280,label:"Work IQ A2A",at:[490,48],leader:false},
+],messages:[
+  {id:"m1",from:"client",to:"service",y:110,label:"GET resource metadata"},
+  {id:"m1",from:"service",to:"client",y:136,label:"scope · authorization server",reply:true},
+  {id:"m2",from:"client",to:"service",y:196,label:"GET agent card, with token"},
+  {id:"m2",from:"service",to:"client",y:222,label:"skills · interfaces · security",reply:true},
+  {id:"m3",from:"client",to:"service",y:290,label:"SendMessage (not sent here)"},
+  {id:"m3",from:"service",to:"client",y:316,label:"message or task",reply:true},
+],notes:[{id:"m1",text:"i.",x:104,y:128},{id:"m2",text:"ii.",x:104,y:214},{id:"m3",text:"iii.",x:104,y:308}]};
+const playbookAnatomy = {w:640,h:400,view:[0,30,640,350],parts:[
+  {id:"playbook",shape:"tablet",x:90,y:190,w:110,h:48,glyph:"PLUGIN",label:"Business plugin",at:[90,140]},
+  {id:"section",shape:"organ",x:250,y:190,rx:50,ry:36,glyph:"SECTION",label:"Section",at:[250,132]},
+  {id:"group",shape:"cluster",x:410,y:190,rx:60,ry:42,cells:[[-22,-8],[16,10]],label:"Context group",at:[410,128]},
+  {id:"skill",shape:"doc",x:566,y:110,w:40,h:50,stack:true,glyph:"SKILL",label:"Skill",at:[566,58]},
+  {id:"reference",shape:"store",x:566,y:270,w:104,h:46,glyph:"REF",label:"Knowledge reference",at:[548,334]},
+  {id:"retrieve",shape:"lens",x:250,y:318,r:22,glyph:"RETRIEVE",label:"Retrieve",at:[200,326],anchor:"end"},
+],vessels:[
+  {id:"v-section",from:"playbook",to:"section"},
+  {id:"v-group",from:"section",to:"group"},
+  {id:"v-skill",from:"group",to:"skill",label:"content",at:[528,160],anchor:"start"},
+  {id:"v-reference",from:"group",to:"reference",dashed:true,label:"reference",at:[500,262],anchor:"end"},
+  {id:"v-retrieve",from:"retrieve",to:"group",label:"summaries",at:[330,282],anchor:"start"},
 ]};
 const steps = [
   {id:"challenge",tab:"Challenge",title:"The challenge",action:"Probe",guide:"discovery",render:renderChallenge,open:true,
@@ -59,11 +101,32 @@ const steps = [
     text:"Read the tools this tenant's endpoint advertises, with their input schemas and read or write annotations.",
     caption:"The tools (shaded): evidence, delegation, entity reads and writes, each with a schema.",
     call:"`tools/list`",marks:["tools"]},
+  {id:"providers",api:"initialize",tab:"Providers",title:"Providers",action:"Read providers",guide:"session",
+    render:renderProviders,anatomy:providerAnatomy,
+    text:"Read which providers the endpoint enables for this caller. Work IQ names them in the instructions it returns from initialize, beyond Microsoft 365 itself.",
+    caption:"The endpoint (shaded) routes requests to the providers enabled for the signed-in caller; its instructions name them.",
+    call:"`initialize` · `result.instructions`",marks:["endpoint","providers","v-route","instructions","v-hello"]},
+  {id:"structure",route:"microsoftiq",tab:"Structure",title:"The plugin's anatomy",action:"Read structure",guide:"structure",
+    render:renderStructure,trace:true,anatomy:playbookAnatomy,
+    text:"A business plugin is a Fabric item: sections hold context groups, and each context carries a summary plus uploaded content or a reference to a source.",
+    caption:"The plugin's structure (shaded): sections, context groups and contexts that point to skills or knowledge.",
+    call:"`GET …/playbooks/{id}/sections/{path}` with `resource=section`, `contextRoot`, `group` and `context`",
+    marks:["playbook","section","group","skill","reference","v-section","v-group","v-skill","v-reference"]},
   {id:"discover",tab:"Plugins",title:"Business plugin discovery",action:"Discover plugins",guide:"plugins",
     render:renderPlugins,input:"intent",trace:true,anatomy:pluginAnatomy,
-    text:"Ask Work IQ which capabilities match an intent. Inspect the returned instructions and Foundry knowledge reference; discovery does not execute the plugin.",
-    caption:"Work IQ returns a business plugin reference (shaded). The dashed link names its knowledge base; it is not a query.",
-    call:"`tools/call` · `discover` with `intent` and `top`",marks:["workiq","plugin","v-plugin","v-reference"]},
+    text:"Ask Work IQ which capabilities match an intent. Each entry carries a summary for the agent and a typed reference: a Foundry knowledge base or a skill package. Discovery executes nothing.",
+    caption:"Work IQ returns a business plugin reference (shaded). The dashed links name its knowledge base and skill package; they are not queries.",
+    call:"`tools/call` · `discover` with `intent` and `top`",marks:["workiq","plugin","v-plugin","v-reference","v-skill"]},
+  {id:"iq-retrieve",route:"microsoftiq",api:"retrieve",tab:"Retrieve",title:"Ranked retrieval",action:"Retrieve",guide:"structure",
+    render:renderIqRetrieve,input:"question",trace:true,anatomy:playbookAnatomy,
+    text:"Query Microsoft IQ directly. Without naming a plugin, it searches every context you hold a section role on and returns ranked summaries with typed references, within a token budget.",
+    caption:"Retrieval (shaded) returns ranked context summaries and typed references, not the sources behind them.",
+    call:"`POST /v1/microsoftIQ/retrieve` · `query.text`, `tokenBudget`",marks:["retrieve","v-retrieve","group"]},
+  {id:"skills",api:"skill",tab:"Skills",title:"Skill packages",action:"Read skill package",guide:"skills",
+    render:renderSkill,input:"intent",trace:true,anatomy:pluginAnatomy,
+    text:"A discovered skill is a link, not text. Read the package behind it: an authenticated GET returns a ZIP of Markdown instructions for the agent.",
+    caption:"The skill reference (dashed) is an opaque package link; the helper reads it with the Work IQ token (shaded).",
+    call:"`GET` the `MicrosoftIQSkillReference` URL with the Work IQ token",marks:["plugin","v-skill","skill"]},
   {id:"plugin-query",tab:"Plugin query",title:"The underwriting rules",action:"Query Foundry",guide:"plugins",
     render:renderPluginKnowledge,input:"question",trace:true,anatomy:pluginAnatomy,
     text:"Can Caldova insure a coastal warehouse storing lithium batteries? Follow the discovered underwriting reference to its policy evidence and required approvals. This direct Foundry query uses the Azure CLI user's Search token, not the Work IQ token.",
@@ -90,17 +153,32 @@ const steps = [
     text:"Read one exact entity or collection by its server-relative path, without semantic retrieval.",
     caption:"An exact read (shaded) of Microsoft 365 data, returned as JSON.",
     call:"`tools/call` · `fetch` with `entityUrls`",marks:["v-fetch","m365"]},
+  {id:"untrusted",tab:"Untrusted content",title:"Untrusted content",action:"Fetch and inspect",guide:"safety",
+    render:renderUntrusted,input:"path",trace:true,
+    text:"Fetch mail or meetings with a task description. Work IQ labels the content as untrusted and reports what its sanitizer processed and inspected.",
+    caption:"An exact read (shaded) returns with a trust label and a sanitization report; the caller still treats the content as data.",
+    call:"`tools/call` · `fetch` with `entityUrls` and `query`",marks:["v-fetch","m365","endpoint"]},
   {id:"call",tab:"Any tool",title:"The dissection table",action:"Call",guide:"safety",render:renderContent,input:"call",
     text:"Call any advertised read-only tool with JSON arguments. Write tools stay on the shelf.",
     caption:"The tools (shaded), opened one at a time; only read-only ones are called.",
     call:"`tools/call` with the chosen tool and arguments",marks:["tools"]},
-];
+  {id:"a2a",tab:"A2A",title:"The agent card",action:"Read agent card",guide:"protocols",render:renderAgentCard,
+    trace:true,anatomy:a2aAnatomy,
+    text:"The same service also speaks Agent2Agent (A2A). Read its protected-resource metadata without a token, then its agent card with the same delegated token.",
+    caption:"Steps i and ii (shaded) are read-only. Step iii delegates work to Work IQ and is not sent from this book.",
+    call:"`GET /.well-known/oauth-protected-resource/a2a`, then `GET /a2a/.well-known/agent-card.json`",marks:["m1","m2"]},
+].filter(step => ["structure","discover","iq-retrieve","skills","plugin-query"].includes(step.id) === pluginChapter);
+const iqQuestions = ["Can Caldova insure a coastal warehouse storing lithium batteries, and who must approve it?",
+  "Which skills help an underwriter review a small-boat claim?"];
+let iq = null;
 
 let config = null, busy = false, running = null, catalog = [];
 const status = $("#status"), views = [];
 const book = Book.create($("#book"));
-const opening = book.add({id:"opening",tab:"Overview",title:"Work IQ",spread:$("#page-opening")});
-Plate.figure(opening.verso,anatomy,[],opening.figure,"Work IQ, general view: from the signed-in user, through the hosted MCP endpoint, to Copilot and Microsoft 365 data.");
+const opening = book.add({id:"opening",tab:"Overview",title:pluginChapter ? "Business Plugins" : "Work IQ",spread:$("#page-opening")});
+Plate.figure(opening.verso,pluginChapter ? pluginAnatomy : anatomy,[],opening.figure,pluginChapter ?
+  "Business Plugins: discover a capability through Work IQ, then inspect its referenced knowledge with an explicit, direct Foundry request." :
+  "Work IQ, general view: from the signed-in user, through the hosted MCP endpoint, to Copilot and Microsoft 365 data.");
 
 steps.forEach((step,n) => {
   const page = book.add({id:step.id,tab:step.tab,title:step.title,guide:step.guide});
@@ -132,16 +210,41 @@ steps.forEach((step,n) => {
     view.plugin.onchange = () => view.out.replaceChildren();
     view.controls.push(view.plugin);
   }
+  if (step.id === "skills") {
+    view.skill = el(controls,"select"); view.skill.setAttribute("aria-label","Discovered skill");
+    view.skill.add(new Option("Discover a skill automatically",""));
+    view.skill.onchange = () => view.out.replaceChildren();
+    view.controls.push(view.skill);
+  }
+  if (step.id === "structure") {
+    view.playbook = el(controls,"select"); view.playbook.setAttribute("aria-label","Business plugin");
+    view.playbook.onchange = () => view.out.replaceChildren();
+    view.controls.push(view.playbook);
+  }
+  if (step.id === "iq-retrieve") {
+    view.budget = el(controls,"select"); view.budget.setAttribute("aria-label","Token budget");
+    for (const size of [512,2048,8192]) view.budget.add(new Option(`Token budget ${size}`,String(size)));
+    view.budget.value = "2048"; view.budget.onchange = () => view.out.replaceChildren();
+    view.controls.push(view.budget);
+  }
   if (step.input) {
     const single = step.input === "path";
     view.input = el(controls,single ? "input" : "textarea",null,step.input === "call" || single ? "gql" : "");
     view.input.setAttribute("aria-label",{question:"Question",intent:"Plugin discovery intent",paths:"Data to find",path:"Entity path",call:"Arguments as JSON"}[step.input]);
     view.input.spellcheck = ["question","paths","intent"].includes(step.input);
     if (!single) view.input.rows = step.input === "call" ? 5 : 2;
-    view.input.value = step.id === "plugin-query" ? pluginQuestions[0] :
+    view.input.value = step.id === "plugin-query" ? pluginQuestions[0] : step.id === "skills" ? pluginIntents[1] :
+      step.id === "untrusted" ? untrustedPaths[0] : step.id === "iq-retrieve" ? iqQuestions[0] :
       {intent:pluginIntent,paths:pathExamples[0],path:fetchExamples[0],call:"{}"}[step.input] || "";
     view.input.oninput = () => view.out.replaceChildren();
     view.controls.push(view.input);
+  }
+  if (step.id === "untrusted") {
+    view.context = el(controls,"textarea"); view.context.rows = 2; view.context.spellcheck = true;
+    view.context.setAttribute("aria-label","Task description for inspection");
+    view.context.value = untrustedContext;
+    view.context.oninput = () => view.out.replaceChildren();
+    view.controls.push(view.context);
   }
   const actions = el(page.recto,"div",null,"actions");
   view.run = el(actions,"button",step.action,"primary");
@@ -151,8 +254,9 @@ steps.forEach((step,n) => {
     other.onclick = () => execute(view,{switch:true});
     view.controls.push(other);
   }
-  const examples = {question:() => step.id === "plugin-query" ? pluginQuestions : config?.questions || [],
-    intent:() => [pluginIntent],paths:() => pathExamples,path:() => fetchExamples}[step.input];
+  const examples = {question:() => step.id === "plugin-query" ? pluginQuestions : step.id === "iq-retrieve" ? iq?.queries || iqQuestions :
+      config?.questions || [],
+    intent:() => pluginIntents,paths:() => pathExamples,path:() => step.id === "untrusted" ? untrustedPaths : fetchExamples}[step.input];
   if (examples) {
     const pick = el(actions,"button","Examples","small");
     pick.setAttribute("aria-haspopup","dialog");
@@ -167,18 +271,26 @@ book.toc($("#toc"));
 book.start();
 
 function paint() {
-  const live = !!config && Anatomy.canRun();
   for (const view of views) {
+    const fabricApi = view.step.route === "microsoftiq", ready = fabricApi ? iq : config;
+    const live = !!ready && Anatomy.canRun();
     const needsTools = view.step.input === "call" && !catalog.length;
     const noReadableTools = view.step.input === "call" && catalog.length && !view.tool.options.length;
     const needsKnowledge = view.step.id === "plugin-query" && !config?.pluginKnowledge;
-    view.run.disabled = busy || !live || !!noReadableTools || needsKnowledge;
+    const needsPlaybook = view.step.id === "structure" && !!iq && !iq.playbooks?.length;
+    view.run.disabled = busy || !live || !!noReadableTools || needsKnowledge || needsPlaybook;
     view.run.textContent = view === running ? (view.step.id === "token" && !Anatomy.isMock() ? "Waiting for sign-in…" : "Running…") :
       needsTools ? "Load tools" : view.step.action;
-    for (const control of view.controls) control.disabled = busy || !config;
-    view.target.textContent = view.step.id === "plugin-query" ? view.identity || "Azure CLI user · direct Foundry" :
+    for (const control of view.controls) control.disabled = busy || !ready;
+    view.target.textContent = fabricApi ? view.identity || "Azure CLI user · Fabric API" :
+      view.step.id === "plugin-query" ? view.identity || "Azure CLI user · direct Foundry" :
       config ? config.account || "Configured demo account" : "Not connected";
-    const hint = !live ? "" : Anatomy.isMock() ? "Local mock responses. No service requests or sign-in." : view.step.id === "token" && busy && running === view ?
+    const hint = fabricApi && !iq && Anatomy.canRun() && !Anatomy.isMock() ?
+      "Add a microsoftiq section with the demo tenant to config.local.json and restart." :
+      !live ? "" : Anatomy.isMock() ? "Local mock responses. No service requests or sign-in." : needsPlaybook ?
+      "Add the plugin's workspace and playbook item IDs to microsoftiq.playbooks and restart." : fabricApi ?
+      "Fabric REST call as the Azure CLI user; results cover only plugins and sections that user can read." :
+      view.step.id === "token" && busy && running === view ?
       "Complete the sign-in in the browser window that opened." : noReadableTools ?
       "This catalog has no read-only tools to call." : needsTools ?
       "Load the catalog here, then choose a read-only tool and its arguments." : needsKnowledge ?
@@ -207,13 +319,17 @@ function template(name) {
 function learn(tools) {
   catalog = tools;
   const callable = tools.filter(t => t.read).map(t => t.name).sort();
-  const view = views.find(v => v.step.input === "call"), current = view.tool.value;
+  const view = views.find(v => v.step.input === "call");
+  if (!view) return;
+  const current = view.tool.value;
   view.tool.replaceChildren(...callable.map(name => new Option(name,name)));
   if (callable.includes(current)) view.tool.value = current;
   else if (callable.length) view.input.value = template(view.tool.value);
 }
 function learnPlugins(plugins) {
-  const view = views.find(v => v.plugin), current = view.plugin.value;
+  const view = views.find(v => v.plugin);
+  if (!view) return;
+  const current = view.plugin.value;
   const options = plugins.map(plugin => {
     const option = new Option(plugin.name,plugin.identifier); option.disabled = !plugin.allowed; return option;
   });
@@ -221,6 +337,20 @@ function learnPlugins(plugins) {
   if (plugins.some(plugin => plugin.identifier === current && plugin.allowed)) view.plugin.value = current;
   else if (plugins.filter(plugin => plugin.allowed).length === 1)
     view.plugin.value = plugins.find(plugin => plugin.allowed).identifier;
+}
+function learnSkills(skills) {
+  const view = views.find(v => v.skill);
+  if (!view) return;
+  const current = view.skill.value;
+  view.skill.replaceChildren(new Option("Discover a skill automatically",""),
+    ...skills.map(skill => new Option(skillLabel(skill),skill.identifier)));
+  if (skills.some(skill => skill.identifier === current)) view.skill.value = current;
+}
+function openSkill(identifier) {
+  const view = views.find(v => v.skill);
+  if (!view) return;
+  view.skill.value = identifier; view.out.replaceChildren();
+  book.open("#skills");
 }
 async function execute(view,extra = {}) {
   const {step,run,out,input} = view;
@@ -234,7 +364,17 @@ async function execute(view,extra = {}) {
     if (!text || Array.from(text).length > limit) { el(out,"p",`Enter text of 1 to ${limit} characters.`,"error"); input.focus(); return; }
     body.text = text;
   }
+  if (view.context) {
+    const task = view.context.value.trim();
+    if (!task || Array.from(task).length > 400) {
+      el(out,"p","Describe the task in 1 to 400 characters.","error"); view.context.focus(); return;
+    }
+    body.query = task;
+  }
   if (view.plugin?.value) body.plugin = view.plugin.value;
+  if (view.skill?.value) body.skill = view.skill.value;
+  if (view.playbook) body.playbook = view.playbook.value;
+  if (view.budget) body.budget = Number(view.budget.value);
   if (view.strategy) body.strategy = view.strategy.value;
   if (step.input === "call" && !loadTools) {
     let args = null;
@@ -246,12 +386,14 @@ async function execute(view,extra = {}) {
   status.textContent = step.id === "token" && !Anatomy.isMock() ? "Waiting for sign-in" : "Running";
   let exchanges = [];
   try {
-    const reply = await Anatomy.api("workiq/" + (loadTools ? "tools" : step.id),body);
+    const reply = await Anatomy.api((step.route || "workiq") + "/" + (loadTools ? "tools" : step.api || step.id),body);
     exchanges = reply.exchanges || [];
     if (reply.tools) learn(reply.tools);
     if (reply.plugins) learnPlugins(reply.plugins);
+    if (reply.skills) learnSkills(reply.skills);
     if (reply.identity) view.identity = reply.identity + " · Azure CLI";
     out.innerHTML = loadTools ? renderTools(reply) : step.render(reply);
+    for (const button of out.querySelectorAll?.("[data-skill]") || []) button.onclick = () => openSkill(button.dataset.skill);
     status.textContent = "Result ready";
   } catch (error) {
     el(out,"p",error.message,"error").setAttribute("role","alert"); exchanges = error.exchanges || exchanges;
@@ -264,23 +406,167 @@ Anatomy.target("workiq").then(value => {
   config = value;
   $("#account").textContent = config.account || "configured demo account";
   $("#specimen").hidden = false;
-  for (const view of views) if (view.step.input === "question" && view.step.id !== "plugin-query") view.input.value = config.questions[0];
+  for (const view of views) if (view.step.input === "question" && !["plugin-query","iq-retrieve"].includes(view.step.id))
+    view.input.value = config.questions[0];
   paint();
 });
+// The Fabric-API plates read their own optional section, without competing for the configuration notice.
+if (pluginChapter && Anatomy.canRun()) Anatomy.api("config").then(value => {
+  iq = value.microsoftiq || null;
+  const view = views.find(v => v.playbook);
+  if (iq && view) view.playbook.replaceChildren(...(iq.playbooks || []).map(p => new Option(p.label,p.id)));
+  paint();
+}).catch(() => {});
 
 const last = data => data.exchanges.at(-1).response.body;
 const row = (label,value) => `<tr><th>${esc(label)}</th><td>${value}</td></tr>`;
 const codes = value => (Array.isArray(value) ? value : [value]).filter(Boolean).map(x => `<code>${esc(x)}</code>`).join(" ");
 
+// Discovery summaries hold "Summary" and "When to use" sections; label a nameless skill by its first sentence.
+function skillLabel(skill) {
+  if (skill.name) return skill.name;
+  const line = String(skill.summary || "").split(/\r?\n/).map(text => text.trim()).find(text => text && !text.startsWith("#")) || "";
+  const sentenceEnd = line.match(/^.{1,90}?[.!?](?=\s|$)/)?.[0];
+  if (sentenceEnd) return sentenceEnd;
+  return line.length > 90 ? line.slice(0,90).replace(/\s+\S*$/,"") + "…" : line || "Microsoft IQ skill";
+}
+function discoveryEntries(data) {
+  const call = (data.exchanges || []).find(x => x.request?.body?.params?.name === "discover");
+  const entries = call?.response?.body?.result?.structuredContent?.entries;
+  return Array.isArray(entries) ? entries : [];
+}
 function renderPlugins(data) {
-  const plugins = data.plugins;
+  const plugins = data.plugins, skills = data.skills || [], entries = discoveryEntries(data);
   if (!Array.isArray(plugins)) throw new Error("Work IQ did not return plugin discovery data.");
-  if (!plugins.length) return '<p class="notice">No Foundry knowledge references were returned. Inspect the discovery response below.</p>';
-  return plugins.map(plugin => `<h3>${esc(plugin.name)}</h3><div class="answer">${markdown(plugin.summary)}</div>
+  const anatomy = entries.length ? `<details class="box"><summary><strong>Entry anatomy</strong><span class="pill">${entries.length} entries</span></summary>
+    <table><thead><tr><th>identifier</th><th>type</th><th>data.uri.$type</th></tr></thead><tbody>${entries.map(entry =>
+      `<tr><td><code>${esc(entry.identifier)}</code></td><td><code>${esc(entry.type || entry.mediaType)}</code></td>
+      <td><code>${esc(entry.data?.uri?.$type || "none")}</code></td></tr>`).join("")}</tbody></table></details>` : "";
+  if (!plugins.length && !skills.length)
+    return '<p class="notice">No Foundry knowledge references or skills were returned. Inspect the discovery response below.</p>' + anatomy;
+  return `<p><strong>${entries.length || plugins.length + skills.length} entries</strong> · ${plugins.length} knowledge ` +
+    `${plugins.length === 1 ? "reference" : "references"} · ${skills.length} ${skills.length === 1 ? "skill" : "skills"}</p>` +
+    plugins.map(plugin => `<h3>${esc(plugin.name)}</h3><div class="answer">${markdown(plugin.summary)}</div>
     <table class="kv">${row("Reference type",codes(plugin.reference.$type))}
     ${row("Search service",codes(plugin.reference.foundryIQService))}${row("Knowledge base",codes(plugin.reference.knowledgeBaseName))}
     ${row("Advertised API version",codes(plugin.reference.apiVersion))}
-    ${row("Direct query",plugin.allowed ? "Enabled on the Plugin query page" : "Not enabled in local configuration")}</table>`).join("");
+    ${row("Direct query",plugin.allowed ? "Enabled on the Plugin query page" : "Not enabled in local configuration")}</table>`).join("") +
+    skills.map(skill => `<h3>${esc(skillLabel(skill))}</h3><div class="answer">${markdown(skill.summary || "")}</div>
+    <table class="kv">${row("Reference type",codes("MicrosoftIQSkillReference"))}
+    ${row("Package","An opaque Work IQ link, issued anew by each discovery; not a fetch path")}</table>
+    <div class="actions"><button class="small" data-skill="${esc(skill.identifier)}">Read package</button></div>`).join("") + anatomy;
+}
+function renderSkill(data) {
+  const pkg = data.artifact, skill = data.skill || {};
+  if (!pkg) throw new Error("Work IQ did not return the skill package.");
+  const files = pkg.files || [];
+  return `<h3>${esc(skillLabel(skill))}</h3><table class="kv">${row("Content type",codes(pkg.contentType || "unknown"))}
+    ${row("Package size",`${esc(pkg.sizeBytes)} bytes`)}${pkg.files ? row("Files",String(files.length)) : ""}</table>` +
+    files.map(file => `<details class="box" open><summary><strong>${esc(file.name)}</strong><span class="pill">${esc(file.size)} bytes</span></summary>
+      ${file.text == null ? '<p class="note">Not a text file; not shown.</p>' : `<div class="answer">${markdown(file.text)}</div>`}</details>`).join("") +
+    (pkg.json !== undefined ? `<pre>${esc(JSON.stringify(pkg.json,null,2))}</pre>` : "") +
+    (pkg.text ? `<div class="answer">${markdown(pkg.text)}</div>` : "");
+}
+function sentence(text) {
+  const value = String(text || "").trim(), end = value.search(/[.!?](\s|$)/);
+  return end >= 0 && end < 220 ? value.slice(0,end + 1) : value.length > 220 ? value.slice(0,220) + "…" : value;
+}
+function renderProviders(data) {
+  const hello = (data.exchanges || []).find(x => x.request?.body?.method === "initialize")?.response?.body?.result;
+  if (!hello) throw new Error("Work IQ did not return an initialize result.");
+  const text = String(hello.instructions || ""), lines = text.split(/\r?\n/), providers = [];
+  const start = lines.findIndex(line => /capabilit/i.test(line) && /enabled/i.test(line));
+  if (start >= 0) for (const line of lines.slice(start + 1)) {
+    const match = line.match(/^\s*[-*]\s+([a-z0-9][a-z0-9-]*)\s*(?::\s*(.*))?$/i);
+    if (match) providers.push({name:match[1],text:(match[2] || "").trim()});
+    else if (providers.length && line.trim() && !/^\s/.test(line)) break;
+  }
+  const head = `<p><strong>${esc(hello.serverInfo?.name || "Work IQ")}</strong>${hello.serverInfo?.version ?
+    " version " + esc(hello.serverInfo.version) : ""} · instructions: ${text.length} characters</p>`;
+  const notes = text ? `<details><summary>Server instructions</summary><div class="answer">${markdown(text)}</div></details>` : "";
+  if (!providers.length) return head + '<p class="notice">The instructions name no additional providers for this caller.</p>' + notes;
+  return head + `<p><strong>${providers.length} providers</strong> enabled for this caller</p><table class="kv">${providers.map(p =>
+    `<tr><th><code>${esc(p.name)}</code></th><td>${esc(sentence(p.text)) || "No description."}</td></tr>`).join("")}</table>` + notes;
+}
+function renderUntrusted(data) {
+  const result = last(data).result || {}, content = result.structuredContent || {};
+  const report = result._meta?.["workiq/contentSanitization"], items = Array.isArray(content.results) ? content.results : [];
+  const tags = report?.unicodeTags || {}, inspection = report?.inspection || {}, detail = inspection.report || {};
+  const verdicts = Array.isArray(detail.items) ? detail.items : [];
+  const counts = ["inspected","xpiaDetected","skippedInternal","skippedUnknownProvenance","affected"]
+    .filter(key => detail[key] != null).map(key => `${key}: ${detail[key]}`);
+  return items.map((item,i) => {
+    const value = item.data?.value;
+    const count = Array.isArray(value) ? `${value.length} ${value.length === 1 ? "item" : "items"}` : item.data ? "1 entity" : "no data";
+    return `<p><strong>Path ${i + 1}</strong> · HTTP ${esc(item.statusCode)} · ${esc(count)}${item.error ? " · " + esc(item.error) : ""}</p>`;
+  }).join("") + `<table class="kv">${row("Trust label",esc(content["@workiq.untrustedContent"] || "Not labelled"))}${report ?
+    row("Report version",codes(String(report.version ?? ""))) + row("Warning applied",esc(String(report.warningApplied ?? "not reported"))) +
+    row("Unicode tags",esc([tags.status,tags.modified ? "modified" : "",tags.fields != null ? `${tags.fields} fields` : "",
+      tags.partial ? "partial" : ""].filter(Boolean).join(" · "))) +
+    row("Model inspection",esc([inspection.status,inspection.reason].filter(Boolean).join(" · ") || "not reported")) +
+    (counts.length ? row("Inspection counts",codes(counts) + (detail.partial ? " · partial" : "") +
+      (detail.durationMs != null ? ` · ${esc(detail.durationMs)} ms` : "")) : "") :
+    row("Sanitization report","Not returned")}</table>` +
+    (verdicts.length ? `<table><thead><tr><th>Item</th><th>Trust</th><th>Verdict</th><th>Outcome</th><th>Reason</th></tr></thead><tbody>${
+      verdicts.map(v => `<tr><td>${codes(v.pointer || "")}</td><td>${esc(v.trust)}</td><td>${esc(v.verdict)}</td><td>${esc(v.outcome)}</td>
+        <td>${esc(v.reason)}</td></tr>`).join("")}</tbody></table>` : "") +
+    (report ? `<details><summary>Sanitization report</summary><pre>${esc(JSON.stringify(report,null,2))}</pre></details>` : "") +
+    (items.length ? `<details><summary>Returned data</summary><pre>${esc(JSON.stringify(items,null,2))}</pre></details>` : "");
+}
+function renderAgentCard(data) {
+  const card = data.card, meta = data.metadata || {};
+  if (!card || typeof card !== "object") throw new Error("Work IQ did not return an agent card.");
+  const interfaces = [...(card.supportedInterfaces || []),...(card.additionalInterfaces || [])];
+  if (card.url && !interfaces.some(item => item.url === card.url)) interfaces.unshift({url:card.url,transport:card.preferredTransport});
+  const capabilities = Object.entries(card.capabilities || {}).filter(([,value]) => value === true ||
+    (Array.isArray(value) ? value.length : value && typeof value === "object")).map(([name]) => name);
+  const skills = Array.isArray(card.skills) ? card.skills : [];
+  return `<h3>${esc(card.name || "Agent card")}</h3>${card.description ? `<p>${esc(card.description)}</p>` : ""}<table class="kv">
+    ${row("Version",codes([card.version,card.protocolVersion && "A2A " + card.protocolVersion].filter(Boolean)))}
+    ${card.provider ? row("Provider",esc(card.provider.organization || card.provider.url)) : ""}
+    ${row("Interfaces",interfaces.map(item => `${codes(item.url)} ${esc(item.transport || item.protocolBinding || "")}${item.protocolVersion ? ` · A2A ${esc(item.protocolVersion)}` : ""}`).join("<br>") || "Not listed")}
+    ${row("Capabilities",codes(capabilities) || "None declared")}
+    ${row("Input modes",codes(card.defaultInputModes || []) || "Not listed")}${row("Output modes",codes(card.defaultOutputModes || []) || "Not listed")}
+    ${row("Security schemes",codes(Object.keys(card.securitySchemes || {})) || "Not listed")}
+    ${row("Token scope",codes(meta.scopes_supported || []))}${row("Authorization server",codes(meta.authorization_servers || []))}</table>
+    <h3>${skills.length} ${skills.length === 1 ? "skill" : "skills"}</h3>` + skills.map(skill =>
+      `<details class="box"><summary><strong>${esc(skill.name || skill.id)}</strong>${skill.id ? `<span class="pill">${esc(skill.id)}</span>` : ""}</summary>
+      <p>${esc(skill.description)}</p>${skill.tags?.length ? `<p>${codes(skill.tags)}</p>` : ""}
+      ${skill.examples?.length ? `<ul>${skill.examples.map(example => `<li>${esc(example)}</li>`).join("")}</ul>` : ""}</details>`).join("") +
+    `<details><summary>Agent card JSON</summary><pre>${esc(JSON.stringify(card,null,2))}</pre></details>`;
+}
+const leaf = path => String(path).split("/").at(-1);
+function contextKind(ctx) {
+  const r = ctx.reference;
+  if (r) return `Reference · ${codes([r.sourceType,r.itemType])} ${codes(Object.entries(r.identifiers || {}).map(([k,v]) => `${k}=${v}`))}`;
+  return ctx.content ? `Uploaded content · ${codes(ctx.content.type)}` : "Summary only";
+}
+function renderStructure(data) {
+  const plugin = data.playbook, preference = plugin?.preference || {};
+  if (!plugin || !Array.isArray(plugin.sections)) throw new Error("Microsoft IQ did not return the plugin's structure.");
+  return `<h3>${esc(plugin.name)}</h3>${plugin.description ? `<p>${esc(plugin.description)}</p>` : ""}<table class="kv">
+    ${row("Read as",esc(data.identity || ""))}${row("Active for this user",esc(String(preference.active ?? "not reported")))}
+    ${row("Lock state",codes(preference.lockState) || "not reported")}</table>` + plugin.sections.map(section =>
+    `<details class="box" open><summary><strong>${esc(section.path)}</strong><span class="pill">section · ${section.groups.length} ${
+      section.groups.length === 1 ? "group" : "groups"}</span></summary>${section.description ? `<p>${esc(section.description)}</p>` : ""}` +
+    section.groups.map(group => `<p><strong>${esc(leaf(group.path))}</strong><span class="pill">group · ${group.contexts.length}${
+      group.total > group.contexts.length ? " of " + group.total : ""} ${group.total === 1 ? "context" : "contexts"}</span></p>
+      ${group.description ? `<p class="note">${esc(group.description)}</p>` : ""}` + group.contexts.map(ctx =>
+      `<div class="tile"><strong>${esc(leaf(ctx.path))}</strong><span>${contextKind(ctx)}</span>
+      <div class="answer">${markdown(ctx.summary || "")}</div></div>`).join("")).join("") +
+    (section.subsections.length ? `<p class="note">Subsections: ${codes(section.subsections.map(leaf))}</p>` : "") + "</details>").join("") +
+    (plugin.unread?.length ? `<p class="note">Not read here: ${codes(plugin.unread)}</p>` : "");
+}
+function renderIqRetrieve(data) {
+  const body = last(data), results = body.results || [], tokens = results.reduce((sum,r) => sum + (r.tokenCount || 0),0);
+  const degraded = typeof body.degraded === "boolean" ? ` · <code>degraded: ${body.degraded}</code>` : "";
+  if (!results.length) return `<p class="notice">No results for ${esc(data.identity || "this user")}${degraded}. Each result requires a User or Curator role on its section, in a playbook that is active for this user (<code>userPreference</code>); otherwise the list is empty.</p>`;
+  return `<p><strong>${results.length} results</strong> · ${tokens} summary tokens · read as ${esc(data.identity || "")}${degraded}</p>
+    <table><thead><tr><th>Rank</th><th>Score</th><th>Tokens</th><th>Lexical match</th><th>Reference</th></tr></thead><tbody>${results.map(r =>
+      `<tr><td>${esc(r.rank)}</td><td>${esc(r.score)}</td><td>${esc(r.tokenCount)}</td><td>${r.lexicalMatch ? "yes" : "no"}</td>
+      <td>${codes(r.data?.uri?.$type || "none")}</td></tr>`).join("")}</tbody></table>` + results.map(r =>
+    `<details class="box"><summary><strong>#${esc(r.rank)}</strong> ${codes(r.data?.uri?.$type || "no reference")}</summary>
+      <div class="answer">${markdown(r.data?.summary || "")}</div><pre>${esc(JSON.stringify(r.data?.uri ?? null,null,2))}</pre></details>`).join("");
 }
 function renderPluginKnowledge(data) {
   const body = data.knowledge, reference = data.reference;

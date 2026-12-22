@@ -12,6 +12,7 @@ const docs = {
   entity: learn + "agentic-knowledge-source-how-to-entity-graph",
   topic: learn + "agentic-knowledge-source-how-to-topic-graph",
   retriever: learn + "agentic-retrieval-how-to-use-microsoft-retriever",
+  effort: learn + "agentic-retrieval-how-to-set-retrieval-reasoning-effort",
 };
 const figures = {
   overview:{w:640,h:400,view:[0,34,640,364],parts:[
@@ -114,6 +115,7 @@ function paint(group) {
     step.run.disabled = group.busy || !step.ready || (!step.options.local && !(configured && Anatomy.canRun()));
     if (step.input) step.input.disabled = group.busy;
     if (step.source) step.source.disabled = group.busy;
+    for (const [,node] of step.selects) node.disabled = group.busy;
     if (step.examples) step.examples.disabled = group.busy;
     step.hint.hidden = step.ready;
   }
@@ -154,6 +156,11 @@ function card(groupId, id, label, button, explanation, options) {
     source = el(controls,"select"); source.setAttribute("aria-label","Knowledge source");
     for (const [value,name] of options.sources) source.add(new Option(name,value));
   }
+  const selects = (options.selects || []).map(([name,label,choices]) => {
+    const node = el(controls,"select"); node.setAttribute("aria-label",label);
+    for (const [value,text] of choices) node.add(new Option(text,value));
+    return [name,node];
+  });
   if (options.examples) {
     input = el(controls,"textarea",null,options.gql ? "gql" : "");
     input.setAttribute("aria-label",options.gql ? "GQL traversal" : "Question");
@@ -183,10 +190,11 @@ function card(groupId, id, label, button, explanation, options) {
   const hint = el(page.recto,"p","Complete the previous plate first.","hint");
   const state = el(page.recto,"span","","sr"); state.setAttribute("role","status");
   const out = el(page.recto,"div",null,"result");
-  const step = {id,group,source,input,examples,run,hint,state,out,explanation,options,ready:options.enabled !== false};
+  const step = {id,group,source,selects,input,examples,run,hint,state,out,explanation,options,ready:options.enabled !== false};
   steps[id] = step; group.steps.push(step);
   const clearResult = () => { out.replaceChildren(); state.textContent = ""; };
   if (input) input.oninput = clearResult;
+  for (const [,node] of selects) node.onchange = clearResult;
   if (source) source.onchange = () => {
     if (input && Object.values(sourceQuestions).includes(input.value)) input.value = sourceQuestions[source.value];
     clearResult();
@@ -197,6 +205,7 @@ function card(groupId, id, label, button, explanation, options) {
     clearResult();
     const body = {};
     if (source) body.source = source.value;
+    for (const [name,node] of selects) body[name] = node.value;
     if (input) {
       if (!options.gql && (!input.value.trim() || Array.from(input.value).length > 400)) {
         showError(out,new Error("Enter a question of 1 to 400 characters.")); input.focus(); return;
@@ -325,6 +334,41 @@ card("knowledge","retrieve","Question","Ask",
       const activity = disclosure(out,`Activity (${b.activity.length})`);
       for (const a of b.activity) tile(activity,`${a.id}: ${a.type}`,
         [a.knowledgeSourceName,a.model?.modelName,a.elapsedMs != null ? `${a.elapsedMs} ms` : ""].filter(Boolean).join(" · "));
+    }});
+const effortRuns = [];
+const activityTokens = a => (a.inputTokens || 0) + (a.outputTokens || 0) + (a.reasoningTokens || 0);
+card("knowledge","effort","Reasoning effort","Retrieve",
+  "Send one question at each effort level and compare the activity. Minimal searches the source directly; low and medium add a planning model; auto lets Search choose.",
+  {title:"Reasoning effort",guide:"effort",marks:["planner","kb","v-docs","onelake"],
+    call:"POST /knowledgebases/{kb}/retrieve · retrievalReasoningEffort, outputMode",
+    caption:"The planner (shaded) runs only above minimal; it adds model calls, tokens and time before the sources are searched.",
+    examples:[["Starter document",documentQuestion]],metered:true,doc:["Retrieval reasoning effort",docs.effort],
+    selects:[["effort","Reasoning effort",[["minimal","Minimal: no planning model"],["low","Low: one planning pass"],
+      ["medium","Medium: may iterate once"],["auto","Auto: Search chooses (preview)"]]],
+      ["output","Output mode",[["extractiveData","Extractive data"],["answerSynthesis","Answer synthesis"]]]],
+    show:(out,b,exchanges)=>{
+      const request = exchanges.at(-1).request.body, activity = b.activity || [];
+      const question = request.intents?.[0]?.search || "";
+      effortRuns.push({question,effort:request.retrievalReasoningEffort.kind,output:request.outputMode,
+        activities:activity.length,models:activity.filter(a=>/^model|agenticReasoning/.test(a.type)).length,
+        tokens:activity.reduce((sum,a)=>sum + activityTokens(a),0),ms:activity.reduce((sum,a)=>sum + (a.elapsedMs || 0),0),
+        references:(b.references || []).length});
+      const runs = effortRuns.filter(r=>r.question === question).slice(-8);
+      el(out,"h3",runs.length > 1 ? `Compared runs (${runs.length})` : "This run");
+      const table = el(out,"table"), head = el(el(table,"thead"),"tr"), rows = el(table,"tbody");
+      for (const name of ["Effort","Output","Activities","Model steps","Tokens","Activity ms","References"]) el(head,"th",name);
+      for (const r of runs) {
+        const tr = el(rows,"tr");
+        for (const value of [r.effort,r.output,r.activities,r.models,r.tokens,r.ms,r.references]) el(tr,"td",String(value));
+      }
+      el(out,"h3",`Activity (${activity.length})`);
+      for (const a of activity) tile(out,`${a.id}: ${a.type}`,[a.knowledgeSourceName,a.model?.modelName,
+        activityTokens(a) ? `${activityTokens(a)} tokens` : "",a.count != null ? `${a.count} hits` : "",
+        a.retrievalReasoningEffort?.kind ? `billed as ${a.retrievalReasoningEffort.kind}` : "",
+        a.elapsedMs != null ? `${a.elapsedMs} ms` : ""].filter(Boolean).join(" · "));
+      const text = (b.response || []).map(r=>answerParts(r.content)).filter(Boolean).join("\n\n");
+      if (request.outputMode === "answerSynthesis") el(out,"p",text || "No answer text returned.","answer");
+      else details(out,"Extractive grounding (response text)",(() => { try { return JSON.parse(text); } catch { return text; } })());
     }});
 card("knowledge","base","Configuration","Read configuration",
   "Inspect the deployed knowledge base, its planner and its source-routing instructions.",

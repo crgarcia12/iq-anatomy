@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en" data-chapter="plugins">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Business Plugins · IQ Anatomy</title>
+  <link rel="stylesheet" href="/atlas.css"><script defer src="/mock.js"></script><script defer src="/series.js"></script><script defer src="/workiq.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a><a href="/webiq/" data-turn="Web IQ" data-kicker="Chapter IV">Web IQ</a><a href="/plugins/" aria-current="page">Business Plugins</a></nav>
+    <div class="mast-tools">
+      <p class="picker" id="specimen" hidden>Specimen <span class="account" id="account"></span></p>
+      <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
+    </div>
+  </header>
+  <p class="slip" id="locked" role="status" hidden></p>
+  <div class="stage">
+    <main class="book" id="book" aria-label="Chapter V, Business Plugins" data-title="Chapter V · Business Plugins" data-folio="98" data-figure="49">
+      <section class="spread" id="page-opening">
+        <div class="page verso">
+          <header class="running" aria-hidden="true"><span class="folio">98</span><span>IQ Anatomy</span></header>
+          <div class="page-body opener">
+            <p class="kicker">Chapter V</p>
+            <h1 class="title" tabindex="-1">Business Plugins</h1>
+            <p class="lede">Business plugins package an organization's expertise, instructions and authoritative context for agents. They are a Microsoft IQ component in their own right, stored as Fabric items. Follow Caldova's property-underwriting plugin from its structure, through discovery and ranked retrieval, to its skill package and policy evidence.</p>
+          </div>
+        </div>
+        <div class="page recto">
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">99</span></header>
+          <div class="page-body">
+            <h2 class="toc-head">Plates in this chapter</h2>
+            <ol class="toc" id="toc"></ol>
+            <p class="ornament" aria-hidden="true">❦</p>
+            <p class="note">Structure and ranked retrieval call the Fabric REST API as the Azure CLI user. Discovery and skill packages use the Work IQ token; the policy query calls Foundry directly. Inspect each identity and its Sent / Received JSON. None of these operations demonstrates that an agent executed the plugin.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+    <aside id="developer-guide" class="dev-guide" aria-labelledby="guide-title" hidden>
+      <div class="guide-head"><h2 id="guide-title">Developer guide</h2><button class="icon" id="guide-close" aria-label="Close developer guide">&times;</button></div>
+      <p class="guide-note">Structure and retrieval use the Fabric REST API as the Azure CLI user. Discovery and skill packages use the Work IQ endpoint. The policy query follows an enabled Foundry reference with the Azure CLI user.</p>
+      <details id="dev-structure" name="dev-chapter" open>
+        <summary>Plugins as Fabric items</summary>
+        <p>Business plugins are powered by Microsoft Fabric: each one is a Fabric item of type <code>Playbook</code>. Its <strong>sections</strong> form a tree of case-sensitive logical paths rooted at the playbook's display name. A section's first child is its context root, <code>{section}/_context</code>, whose <strong>groups</strong> hold <strong>contexts</strong>.</p>
+        <pre>GET /v1/workspaces/{ws}/playbooks/{id}
+GET /v1/workspaces/{ws}/playbooks/{id}/userPreference
+GET …/sections/{path}?resource=section | contextRoot | group | context</pre>
+        <p>A context always has a <code>summary</code> of at most 2,048 bytes. It may also hold uploaded <code>content</code>, such as a skill package, or a <code>reference</code> to a source: <code>sourceType</code>, <code>itemType</code> and <code>identifiers</code>, for example a Foundry knowledge base or a Fabric semantic model. Children carry only a <code>type</code> and <code>path</code>. Reads are filtered per resource: a <em>Curator</em> role on the section or an ancestor grants it, a <em>User</em> role must be on the section or a descendant. <code>userPreference</code> reports whether the playbook is <code>active</code> in the caller's Microsoft IQ context after defaults and policy, and whether a policy locks that choice (<code>lockState</code>).</p>
+        <p><strong>Ranked retrieval.</strong> <code>POST /v1/microsoftIQ/retrieve</code> takes <code>query.text</code> and an optional <code>tokenBudget</code>: the maximum total tokens of the returned summaries, 2,048 by default. It names no playbook, searches all of the caller's Microsoft IQ context and returns at most 50 results with <code>rank</code>, <code>score</code>, <code>tokenCount</code>, <code>lexicalMatch</code>, a <code>summary</code> and a typed <code>data.uri</code>: a skill, a Foundry knowledge base, a Fabric item, a web page or a Work IQ mail, file, meeting or person. Each result requires a User or Curator role on its section; without one the list is empty. There is no paging, filtering or scoping.</p>
+        <p>These reads use delegated <code>Item.Read.All</code> and <code>MicrosoftIQ.Read.All</code>. The book calls them as the Azure CLI user, who sees only the playbooks and sections shared with that user. In our traces a workspace role alone was not enough: section reads failed with <code>MiqSectionPrincipalNotIndexed</code> until the plugin granted a section role, and retrieval stayed empty until that user's <code>userPreference</code> was <code>active</code> (<code>PATCH …/userPreference</code>).</p>
+        <a href="https://learn.microsoft.com/rest/api/fabric/core/microsoft-iq/retrieve" target="_blank" rel="noopener noreferrer">Microsoft IQ retrieve</a> ·
+        <a href="https://learn.microsoft.com/rest/api/fabric/playbook/sections/get-section" target="_blank" rel="noopener noreferrer">Playbook sections</a>
+      </details>
+      <details id="dev-plugins" name="dev-chapter">
+        <summary>Business plugins and their knowledge</summary>
+        <p><code>discover</code> finds capabilities for an <code>intent</code>. Each entry has an <code>identifier</code> (<code>urn:microsoft-iq:playbook:…</code>), a media <code>type</code> and <code>data</code> with a <code>summary</code> and a typed <code>uri</code>. In our traces the summary carries both a <em>Summary</em> and a <em>When to use</em> section. A business plugin's knowledge appears as a <code>FoundryIQKnowledgeBaseReference</code>, naming a Search service, knowledge base and API version. This is not an entity path, and discovery does not execute the plugin.</p>
+        <p>The <strong>Plugins</strong> plate shows that discovery response. The <strong>Plugin query</strong> plate explicitly queries an enabled reference: read the base and its search-index sources, then send a semantic intent for extractive retrieval. It uses the advertised API version and its supported request fields; <code>2026-04-01</code> is already minimal and does not accept reasoning or output-mode overrides. Only references whose service and name are listed in <code>workiq.plugin_knowledge_bases</code> may be queried. The helper does not execute returned instructions.</p>
+        <p>This direct Foundry call uses the separately signed-in <strong>Azure CLI user</strong> in the same demo tenant, not the Work IQ token. Its identity is shown above the evidence. It is not proof that Work IQ invoked the plugin, and it is never an automatic fallback for a failed or empty Work IQ retrieval. The <a href="/workiq/#retrieve" data-turn="Work IQ" data-kicker="Chapter III">Work IQ Retrieve plate</a> retains its own result, including zero hits.</p>
+        <p>The Caldova case is commercial property underwriting: can a coastal warehouse storing new, sealed lithium-ion batteries be insured, and who must approve? The eight policies UW-001 through UW-008 separate conditional referrals from hard declines, describe flood and battery evidence, set TIV/PML authority thresholds, and explain deductible floors and caps. A quotation is not bound insurance; these policies do not supply premium rates or actual approval records.</p>
+        <p>The <code>caldova-underwriting</code> knowledge base must be registered as an IQ business plugin before Work IQ can return its reference. Uploading documents alone does not publish that plugin. Discovery shows what the service actually returned; an absent underwriting reference is a setup limitation, never replaced with the HR plugin.</p>
+        <p>Both plugin plates show the exact HTTP <strong>Sent</strong> and <strong>Received</strong> JSON, including prerequisite calls. Authorization and session headers are redacted. Responses stay in the page for inspection; no live response is bundled as an example. The underwriting question is editable and each action makes a new call in the selected mode.</p>
+      </details>
+      <details id="dev-skills" name="dev-chapter">
+        <summary>Skill packages</summary>
+        <p>A skill appears in discovery as a <code>MicrosoftIQSkillReference</code>. Through Work IQ its <code>url</code> is an opaque catalog link, issued anew by each discovery; <code>fetch</code> and <code>fetch_blob</code> do not resolve it. Send an authenticated <code>GET</code> to the link with the same Work IQ token. The response is a ZIP with the skill's Markdown: its instructions, summary and when to use it. Through the Fabric retrieve API the same kind of reference points to the playbook context with <code>?resource=content</code>.</p>
+        <p>The browser chooses a skill by its discovery <code>identifier</code>; the helper keeps the links, sends the Work IQ token only to <code>https://workiq.svc.cloud.microsoft/api/catalogs/artifact-references/</code> and never to a redirect target. A package is instructions for an agent to follow. The book shows it as text and does not run it.</p>
+      </details>
+      <details id="dev-access" name="dev-chapter">
+        <summary>Identity and prerequisites</summary>
+        <p>Discovery uses the configured demo user's Work IQ sign-in and its read-only tool catalog. Connection and discovery prerequisites run automatically when needed. See the <a href="/workiq/#token" data-turn="Work IQ" data-kicker="Chapter III">Work IQ identity plate</a> for tenant consent and PKCE details.</p>
+        <p>The policy query additionally requires an Azure CLI user signed into the same demo tenant with Search access to the configured knowledge base. Keep that identity separate from the Work IQ token. Local Mock mode uses authored fixtures without either sign-in.</p>
+      </details>
+    </aside>
+  </div>
+  <nav class="pager" aria-label="Pages">
+    <button class="turn" id="prev">‹ Previous</button>
+    <ol class="contents" id="contents"></ol>
+    <span class="folios" id="folios" aria-hidden="true"></span>
+    <button class="turn" id="next">Next ›</button>
+  </nav>
+  <span class="sr" id="status" role="status"></span>
+  <dialog id="help" aria-labelledby="help-title"><div class="dialog-head"><h2 id="help-title"></h2><button class="icon" aria-label="Close help" autofocus>&times;</button></div><div id="help-content"></div></dialog>
+</body>
+</html>

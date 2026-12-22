@@ -7,26 +7,26 @@
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">IQ Anatomy</a>
-    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" aria-current="page">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a></nav>
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" aria-current="page">Foundry IQ</a><a href="/workiq/" data-turn="Work IQ" data-kicker="Chapter III">Work IQ</a><a href="/webiq/" data-turn="Web IQ" data-kicker="Chapter IV">Web IQ</a><a href="/plugins/" data-turn="Business Plugins" data-kicker="Chapter V">Business Plugins</a></nav>
     <div class="mast-tools">
       <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
     </div>
   </header>
   <p class="slip" id="locked" role="status" hidden></p>
   <div class="stage">
-    <main class="book" id="book" aria-label="Chapter II, Foundry IQ" data-title="Chapter II · Foundry IQ" data-folio="18" data-figure="9">
+    <main class="book" id="book" aria-label="Chapter II, Foundry IQ" data-title="Chapter II · Foundry IQ" data-folio="20" data-figure="10">
       <section class="spread" id="page-opening">
         <div class="page verso">
-          <header class="running" aria-hidden="true"><span class="folio">18</span><span>IQ Anatomy</span></header>
+          <header class="running" aria-hidden="true"><span class="folio">20</span><span>IQ Anatomy</span></header>
           <div class="page-body opener">
             <p class="kicker">Chapter II</p>
             <h1 class="title" tabindex="-1">Foundry IQ</h1>
-            <p class="lede">Azure AI Search turns documents, and a live Fabric ontology, into knowledge an agent can query. This chapter traces answers through an extracted entity graph, a knowledge base, the MCP contract agents use, and two previews.</p>
+            <p class="lede">Azure AI Search turns documents, and a live Fabric ontology, into knowledge an agent can query. This chapter traces answers through an extracted entity graph, a knowledge base and its reasoning effort, the MCP contract agents use, and two previews.</p>
           </div>
         </div>
         <div class="page recto">
-          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">19</span></header>
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">21</span></header>
           <div class="page-body">
             <h2 class="toc-head">Plates in this chapter</h2>
             <ol class="toc" id="toc"></ol>
@@ -100,8 +100,20 @@ POST /knowledgebases/{kb}/retrieve</pre>
         <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-fabric-ontology" target="_blank" rel="noopener noreferrer">Fabric ontology source and authorization</a>
       </details>
 
+      <details id="dev-effort" name="dev-chapter">
+        <summary>6. Reasoning effort: what the planner costs</summary>
+        <pre>POST /knowledgebases/{kb}/retrieve
+{ "intents": [{ "type": "semantic", "search": "…" }],
+  "retrievalReasoningEffort": { "kind": "minimal" },
+  "outputMode": "extractiveData", "includeActivity": true }</pre>
+        <p><code>retrievalReasoningEffort</code> on the request overrides the knowledge base default. <strong>Minimal</strong> runs no planning model: send semantic <code>intents</code>, not <code>messages</code>, and the sources are searched as given. <strong>Low</strong> adds one planning pass and <strong>medium</strong> may iterate once; both need a model and accept <code>messages</code> or <code>intents</code>, not both. <strong>Auto</strong>, in <code>2026-11-01-preview</code> only, lets Search choose and starts from exactly one intent. API <code>2026-10-01</code> accepts minimal, low and medium; <code>2026-04-01</code> is minimal and extractive only and rejects both fields.</p>
+        <p><code>outputMode</code> defaults to <code>extractiveData</code>, which needs no model. <code>answerSynthesis</code> needs one at every effort level. The card pins the documents source with <code>alwaysQuerySource</code> and turns the ontology off, so only the planner varies between runs.</p>
+        <p>Read the cost in <code>activity</code>: <code>modelQueryPlanning</code> and <code>modelAnswerSynthesis</code> report input and output tokens and the model; <code>agenticReasoning</code> reports <code>reasoningTokens</code> and, in the preview, the requested <code>logicalReasoningEffort</code> and the billed <code>retrievalReasoningEffort</code>. Run the same question at each level and compare the table, not just the answer.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-set-retrieval-reasoning-effort" target="_blank" rel="noopener noreferrer">Retrieval reasoning effort</a>
+      </details>
+
       <details id="dev-mcp" name="dev-chapter">
-        <summary>6. MCP: the agent-facing query contract</summary>
+        <summary>7. MCP: the agent-facing query contract</summary>
         <pre>POST /knowledgebases/{kb}/mcp</pre>
         <p>MCP exposes retrieval, not source creation or ingestion. This endpoint negotiates MCP <code>2025-06-18</code>, independently of the Search API version. Accept JSON and event streams. Send <code>initialize</code>, then <code>notifications/initialized</code>; HTTP 202 acknowledges the notification, not a query result.</p>
         <p>Discover the schema with <code>tools/list</code> before <code>tools/call</code>. Here <code>knowledge_base_retrieve</code> takes <code>query_variants</code>: exactly one unchanged question of up to 400 characters. It returns tool content. Use REST <code>/retrieve</code> when you need separate activity, references or per-source controls.</p>
@@ -109,7 +121,7 @@ POST /knowledgebases/{kb}/retrieve</pre>
       </details>
 
       <details id="dev-ignite" name="dev-chapter">
-        <summary>7. Topic graphs and Retriever 1</summary>
+        <summary>8. Topic graphs and Retriever 1</summary>
         <p>Use a <strong>topic graph</strong> for coverage across themes, not typed paths between entities. Link a prepared topic index to the content index's vector field and request <code>topicGraph.kind: "diverse"</code> on a <code>searchIndex</code> source during retrieval. The topic walkthrough here runs locally.</p>
         <pre>POST /indexes/{contentIndex}/docs/search</pre>
         <p><strong>Retriever 1</strong> uses the direct index search route with <code>queryType: "agentic"</code>. The probe asks for <code>debug: "agentic"</code> to inspect the planner. It does not create an ontology or run GQL; availability depends on the service and region.</p>

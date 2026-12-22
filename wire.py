@@ -12,6 +12,7 @@ import urllib.request
 PROTOCOL = "2025-06-18"
 SEARCH = "https://search.azure.com"
 FABRIC = "https://analysis.windows.net/powerbi/api"
+FABRIC_API = "https://api.fabric.microsoft.com"
 REDACT = re.compile(r"^(?:apiKey|accessToken|token|connectionString|accountKey|clientSecret|"
                     r"applicationSecret|credentials|sasToken|encryptionKey)$", re.I)
 
@@ -89,11 +90,43 @@ def decode(text, mime, rpc_id):
     raise ValueError("SSE stream ended without the matching JSON-RPC response")
 
 
+def anonymous(trace, url, payload=None):
+    """Send one request without credentials, to show a service's own authentication challenge."""
+    headers = {"Accept": "application/json"}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    entry = {"request": {"method": "GET" if payload is None else "POST", "url": url, "body": payload, "headers": headers}}
+    trace.append(entry)
+    request = urllib.request.Request(url, method=entry["request"]["method"], headers=headers,
+                                     data=json.dumps(payload).encode() if payload is not None else None)
+    start = time.monotonic()
+    try:
+        try:
+            res = urllib.request.build_opener(NoRedirect()).open(request, timeout=60)
+        except urllib.error.HTTPError as error:
+            res = error
+        with res:
+            status, mime, raw = res.status, res.headers.get("Content-Type", ""), res.read(200_001)
+            seen = {k: res.headers.get(k) for k in ("WWW-Authenticate",) if res.headers.get(k)}
+    except OSError as error:
+        raise Problem(f"Connection failed: {error}") from error
+    text = raw[:200_000].decode("utf-8", errors="replace")
+    try:
+        body = json.loads(text) if text.strip() else None
+    except ValueError:
+        body = text[:2000]
+    entry["response"] = {"http": status, "contentType": mime, "ms": round((time.monotonic() - start) * 1000),
+                         **seen, "body": safe(body)}
+    return status, body
+
+
 def exchange(auth, trace, url, payload=None, *, audience=SEARCH, rpc=False, source_auth=False, session=None,
-             protocol=PROTOCOL):
+             protocol=PROTOCOL, key_header=None):
     token = auth.get(audience)
     method = "GET" if payload is None else "POST"
-    headers = {"Authorization": "Bearer " + token, "Accept": "application/json, text/event-stream" if rpc else "application/json"}
+    # An API key travels in its own header (key_header); every other caller sends a bearer token.
+    headers = {key_header: token} if key_header else {"Authorization": "Bearer " + token}
+    headers["Accept"] = "application/json, text/event-stream" if rpc else "application/json"
     if payload is not None:
         headers["Content-Type"] = "application/json"
     if source_auth:
@@ -102,7 +135,7 @@ def exchange(auth, trace, url, payload=None, *, audience=SEARCH, rpc=False, sour
         headers["MCP-Protocol-Version"] = protocol
         if session:
             headers["Mcp-Session-Id"] = session
-    private = {"Authorization", "x-ms-query-source-authorization", "Mcp-Session-Id"}
+    private = {"Authorization", "x-ms-query-source-authorization", "Mcp-Session-Id", key_header}
     entry = {"request": {"method": method, "url": url, "body": payload,
                          "headers": {k: "[redacted]" if k in private else v for k, v in headers.items()}}}
     trace.append(entry)
@@ -117,11 +150,12 @@ def exchange(auth, trace, url, payload=None, *, audience=SEARCH, rpc=False, sour
         with res:
             status, mime = res.status, res.headers.get("Content-Type", "")
             issued = res.headers.get("Mcp-Session-Id")
+            seen = {k: res.headers.get(k) for k in ("ETag", "Location", "Retry-After") if res.headers.get(k)}
             raw = res.read(4_000_001)
     except OSError as error:
         raise Problem(f"Azure connection failed: {error}") from error
     response = entry["response"] = {"http": status, "contentType": mime,
-                                    "ms": round((time.monotonic() - start) * 1000)}
+                                    "ms": round((time.monotonic() - start) * 1000), **safe(seen)}
     if len(raw) > 4_000_000:
         raise Problem("Response exceeds the 4 MB display limit.")
     text = raw.decode("utf-8", errors="replace").replace(token, "[redacted]")
@@ -138,8 +172,8 @@ def exchange(auth, trace, url, payload=None, *, audience=SEARCH, rpc=False, sour
     response["body"] = safe(body)
     if not 200 <= status < 300:
         error = body.get("error", body) if isinstance(body, dict) else {}
-        message = error.get("message") if isinstance(error, dict) else error
-        raise Problem(f"HTTP {status}: {message or 'Azure rejected the request.'}")
+        message = (error.get("message") or error.get("userMessage") or error.get("errorCode")) if isinstance(error, dict) else error
+        raise Problem(f"HTTP {status}: {message or 'The service rejected the request.'}")
     if status == 206:
         raise Problem("Azure returned partial results (HTTP 206). Inspect the response.")
     if rpc and "id" in payload:

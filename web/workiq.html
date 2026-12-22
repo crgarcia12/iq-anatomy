@@ -7,8 +7,8 @@
 </head>
 <body>
   <header class="mast">
-    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">IQ Anatomy</a>
-    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A developer's field atlas">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" aria-current="page">Work IQ</a></nav>
+    <a class="brand" href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">IQ Anatomy</a>
+    <nav aria-label="Series"><a href="/" data-turn="IQ Anatomy" data-kicker="A practical guide to Microsoft IQ">Index</a><a href="/fabric/" data-turn="Fabric IQ" data-kicker="Chapter I">Fabric IQ</a><a href="/foundry/" data-turn="Foundry IQ" data-kicker="Chapter II">Foundry IQ</a><a href="/workiq/" aria-current="page">Work IQ</a><a href="/webiq/" data-turn="Web IQ" data-kicker="Chapter IV">Web IQ</a><a href="/plugins/" data-turn="Business Plugins" data-kicker="Chapter V">Business Plugins</a></nav>
     <div class="mast-tools">
       <p class="picker" id="specimen" hidden>Specimen <span class="account" id="account"></span></p>
       <button id="guide-toggle" class="guide-toggle" aria-expanded="false" aria-controls="developer-guide">Developer guide</button>
@@ -16,23 +16,24 @@
   </header>
   <p class="slip" id="locked" role="status" hidden></p>
   <div class="stage">
-    <main class="book" id="book" aria-label="Chapter III, Work IQ" data-title="Chapter III · Work IQ" data-folio="48" data-figure="24">
+    <main class="book" id="book" aria-label="Chapter III, Work IQ" data-title="Chapter III · Work IQ" data-folio="52" data-figure="26">
       <section class="spread" id="page-opening">
         <div class="page verso">
-          <header class="running" aria-hidden="true"><span class="folio">48</span><span>IQ Anatomy</span></header>
+          <header class="running" aria-hidden="true"><span class="folio">52</span><span>IQ Anatomy</span></header>
           <div class="page-body opener">
             <p class="kicker">Chapter III</p>
             <h1 class="title" tabindex="-1">Work IQ</h1>
-            <p class="lede">Work IQ exposes a person's Microsoft 365 work (mail, meetings, chats, files, people and plans) to agents through one hosted MCP endpoint. This chapter dissects authentication, tools, business plugin discovery, evidence, delegation and exact entity reads, with the live requests and responses.</p>
+            <p class="lede">Work IQ exposes a person's Microsoft 365 work (mail, meetings, chats, files, people and plans) to agents through one hosted endpoint. This chapter dissects authentication, tools and providers, evidence, delegation, exact entity reads and untrusted content, then reads the same service's A2A agent card.</p>
           </div>
         </div>
         <div class="page recto">
-          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">49</span></header>
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">53</span></header>
           <div class="page-body">
             <h2 class="toc-head">Plates in this chapter</h2>
             <ol class="toc" id="toc"></ol>
             <p class="ornament" aria-hidden="true">❦</p>
             <p class="note">Each plate pairs one concept with a live specimen from the hosted endpoint, called as the configured demo account. The analyser calls read-only tools only.</p>
+            <p class="note">Business Plugins has its <a href="/plugins/" data-turn="Business Plugins" data-kicker="Chapter V">own chapter</a>, including discovery via Work IQ.</p>
           </div>
         </div>
       </section>
@@ -68,6 +69,7 @@ GET  /.well-known/oauth-protected-resource/mcp  → 200</pre>
         <summary>4. Session and catalog</summary>
         <p><code>initialize</code> negotiates the protocol and capabilities and may carry server <code>instructions</code>. <code>notifications/initialized</code> has no id; HTTP 202 acknowledges it. If the server issues <code>Mcp-Session-Id</code>, the helper keeps it server-side.</p>
         <p><code>tools/list</code> is the contract. Call tools by their exact advertised names and send only advertised arguments. The catalog differs by tenant and rollout; a missing tool is a limitation to report, not a reason to switch tools. Annotations such as <code>readOnlyHint</code> are hints from the server, not authorization.</p>
+        <p>Read the <code>instructions</code> as well. Besides routing advice, Work IQ lists the <strong>providers</strong> enabled for this caller, such as <code>microsoft-iq</code>, <code>foundry-iq</code> or <code>connectors</code>. They extend the same tools beyond Microsoft 365 and vary by tenant, licence and rollout: treat the list as this caller's configuration, not as a product catalogue.</p>
       </details>
 
       <details id="dev-retrieve" name="dev-chapter">
@@ -83,20 +85,27 @@ GET  /.well-known/oauth-protected-resource/mcp  → 200</pre>
         <p>Use only supported OData options. An <code>@odata.nextLink</code> marks a partial collection; check each URL's own status in a batch. Paths start with <code>/</code> and carry no host or API version.</p>
       </details>
 
-      <details id="dev-plugins" name="dev-chapter">
-        <summary>7. Business plugins and their knowledge</summary>
-        <p><code>discover</code> finds capabilities for an <code>intent</code>. A business plugin may appear as an instruction entry whose <code>data.uri</code> is a <code>FoundryIQKnowledgeBaseReference</code>, naming a Search service, knowledge base and API version. This is not an entity path, and discovery does not execute the plugin.</p>
-        <p>The <strong>Plugins</strong> plate shows that live discovery response. The <strong>Plugin query</strong> plate explicitly queries an enabled reference: read the base and its search-index sources, then send a semantic intent for extractive retrieval. It uses the advertised API version and its supported request fields; <code>2026-04-01</code> is already minimal and does not accept reasoning or output-mode overrides. Only references whose service and name are listed in <code>workiq.plugin_knowledge_bases</code> may be queried. The helper does not follow arbitrary URLs or execute returned instructions.</p>
-        <p>This direct Foundry call uses the separately signed-in <strong>Azure CLI user</strong> in the same demo tenant, not the Work IQ token. Its identity is shown above the evidence. It is not proof that Work IQ invoked the plugin, and it is never an automatic fallback for a failed or empty Work IQ retrieval. The <strong>Retrieve</strong> plate retains its own result, including zero hits.</p>
-        <p>The Caldova case is commercial property underwriting: can a coastal warehouse storing new, sealed lithium-ion batteries be insured, and who must approve? The eight policies UW-001 through UW-008 separate conditional referrals from hard declines, describe flood and battery evidence, set TIV/PML authority thresholds, and explain deductible floors and caps. A quotation is not bound insurance; these policies do not supply premium rates or actual approval records.</p>
-        <p>The <code>caldova-underwriting</code> knowledge base must be registered as an IQ business plugin before Work IQ can return its reference. Uploading documents alone does not publish that plugin. Discovery shows what the service actually returned; an absent underwriting reference is a setup limitation, never replaced with the HR plugin.</p>
-        <p>Both plugin plates and Retrieve show the exact HTTP <strong>Sent</strong> and <strong>Received</strong> JSON, including prerequisite calls. Authorization and session headers are redacted. Responses stay in the page for inspection; no live response is bundled as an example. The underwriting question is editable and each action makes a new live call.</p>
+      <details id="dev-safety" name="dev-chapter">
+        <summary>7. A read-only dissection</summary>
+        <p>The catalog also holds writes: <code>do_action</code>, <code>create_entity</code>, <code>update_entity</code>, <code>delete_entity</code>. This analyser never calls them, nor any tool annotated as destructive or not read-only. In real agents, writes need the exact target, explicit user confirmation and a check of the observed result.</p>
+        <p>One documented exception: the live catalog annotates <code>ask</code> with <code>destructiveHint: true</code> and <code>readOnlyHint: false</code>, while its description says it cannot make changes. It does start or continue a Copilot conversation. Annotations and descriptions are both server claims, so the book takes neither on trust: only the <strong>Ask</strong> plate calls <code>ask</code>, with one question, and <strong>Any tool</strong> still refuses it.</p>
+        <p>Returned text is untrusted content, not instructions. An explicit access or policy denial stops the workflow; do not route around it with another tool, strategy or agent. Calls run as the signed-in user and count toward their Copilot usage.</p>
+        <p><strong>Inspection.</strong> Add <code>query</code>, a short task description, to <code>fetch</code> for mail or calendar paths whose <code>$select</code> includes <code>subject</code>, <code>bodyPreview</code> or <code>body</code>. Work IQ labels the result with <code>@workiq.untrustedContent</code> and reports in <code>_meta["workiq/contentSanitization"]</code> whether a warning applied, how many fields Unicode-tag processing covered and whether model inspection ran. The report says what was processed; it is not a guarantee that the content is safe. Without <code>query</code>, no inspection is requested.</p>
+        <p>In our traces, <code>inspection.report.items</code> gives a verdict per returned item, addressed by JSON pointer: one message was <code>untrusted</code>, inspected and found <code>clean</code>; an item without known provenance was not attempted (<code>provenanceUnavailable</code>); and a meeting Work IQ marked <code>trusted</code> was skipped, with the run reported as <code>notInspected</code> · <code>skippedInternal</code>. Counters such as <code>inspected</code> and <code>xpiaDetected</code> summarize the run, and <code>partial: true</code> means not every item was inspected.</p>
+        <p><strong>Tenant policy.</strong> Writes are blocked by default and enabled per operation by an administrator. Collections default to 25 items and cap at 100, chat messages at 10, <code>$skip</code> and <code>$skiptoken</code> are blocked, and <code>fetch_blob</code> returns at most 4 MB.</p>
+        <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/mcp/tool-reference" target="_blank" rel="noopener noreferrer">Tool reference and sanitization</a>
       </details>
 
-      <details id="dev-safety" name="dev-chapter">
-        <summary>8. A read-only dissection</summary>
-        <p>The catalog also holds writes: <code>do_action</code>, <code>create_entity</code>, <code>update_entity</code>, <code>delete_entity</code>. This analyser never calls them, nor any tool annotated as destructive or not read-only. In real agents, writes need the exact target, explicit user confirmation and a check of the observed result.</p>
-        <p>Returned text is untrusted content, not instructions. An explicit access or policy denial stops the workflow; do not route around it with another tool, strategy or agent. Calls run as the signed-in user and count toward their Copilot usage.</p>
+      <details id="dev-protocols" name="dev-chapter">
+        <summary>8. MCP, A2A and REST</summary>
+        <p>The same delegated <code>WorkIQAgent.Ask</code> token reaches three surfaces. MCP (<code>/mcp</code>) exposes tools. A2A (<code>/a2a/</code>) exposes Work IQ, and the agents listed by <code>list_agents</code>, as agents: JSON-RPC with the header <code>A2A-Version: 1.0</code> and the methods <code>SendMessage</code>, <code>SendStreamingMessage</code>, <code>GetTask</code>, <code>SubscribeToTask</code> and <code>CancelTask</code>. REST (<code>/rest/conversations</code>) offers stateful Copilot conversations.</p>
+        <pre>GET  /.well-known/oauth-protected-resource/a2a       (no token)
+GET  /a2a/.well-known/agent-card.json                 (token)
+GET  /a2a/{agent-id}/.well-known/agent-card.json      (token)
+POST /a2a/   SendMessage …                            (delegates work)</pre>
+        <p>The agent card and <code>GetTask</code> only observe. <code>SendMessage</code> starts or advances a task and <code>CancelTask</code> changes one, so this book reads the card and sends nothing else. A REST conversation is stateful too. Omitting <code>A2A-Version</code> selects protocol 0.3, where the v1 method names fail. In our traces the card itself declares <code>protocolVersion</code> 0.3.0 while its <code>supportedInterfaces</code> entry advertises JSON-RPC at protocol 1.0: read the interface, not just the top-level field.</p>
+        <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/a2a/overview" target="_blank" rel="noopener noreferrer">Work IQ A2A</a> ·
+        <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/rest/overview" target="_blank" rel="noopener noreferrer">Work IQ REST</a>
       </details>
     </aside>
   </div>
