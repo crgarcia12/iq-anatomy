@@ -16,6 +16,9 @@ TOOLS = {"entities": "list_ontology_entities", "rules": "list_ontology_rules",
          "ask": "ask_ontology", "sql": "ask_ontology"}
 GRAPH_QUERIES = ["MATCH (n) RETURN TO_JSON_STRING(n) AS node LIMIT 10", "MATCH (a)-[e]->(b) RETURN a, e, b LIMIT 10"]
 WRITES = re.compile(r"\b(INSERT|SET|DELETE|REMOVE|CREATE|DROP|MERGE|DETACH)\b", re.I)
+# OneLake endpoint discovery (preview) takes an Azure Storage token, not a Fabric API token.
+DISCOVERY = "https://onelake.table.fabric.microsoft.com/api/v2/{workspace}/{item}/endpoints"
+STORAGE = "https://storage.azure.com/"
 
 
 def graph_query(text):
@@ -47,6 +50,7 @@ class Fabric:
             self.targets[key] = {f: item[f] for f in ("label", "workspaceName", "ontologyName", "questions")}
             self.targets[key]["endpoint"] = (f"https://api.fabric.microsoft.com/v1/mcp/dataPlane/workspaces/"
                                              f"{workspace}/items/{ontology}/ontologyEndpoint")
+            self.targets[key]["discovery"] = DISCOVERY.format(workspace=workspace, item=ontology)
             if item.get("graph") is not None:
                 try:
                     graph = UUID(str(item["graph"]))
@@ -74,6 +78,11 @@ class Fabric:
             fields = ("name", "upn", "unique_name", "tid", "aud", "appid", "scp", "exp")
             return {"command": f"az account get-access-token --resource {FABRIC}",
                     "claims": {k: claims[k] for k in fields if k in claims}}
+        if action == "discover":
+            body, _, _ = exchange(self.auth, trace, self.targets[key]["discovery"], audience=STORAGE)
+            if not isinstance(body, dict) or not isinstance(body.get("items"), list) or not body["items"]:
+                raise Problem("OneLake discovery did not return the addressed item.")
+            return
         if action == "graph":
             url = self.targets[key].get("graphEndpoint")
             if not url:

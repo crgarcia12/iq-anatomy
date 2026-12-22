@@ -93,7 +93,8 @@ steps.forEach((step,n) => {
   if (step.freshness) view.freshness = select(controls,"Freshness",[["","Any time"],["day","Past day"],["week","Past week"],["month","Past month"],["year","Past year"]]);
   if (step.auto) {
     view.mode = select(controls,"Auto mode",[["lite","Lite"],["advanced","Advanced"]]);
-    view.filter = select(controls,"Answer types",[["","All answer types"],["web-news","Web and news only"]]);
+    view.filter = select(controls,"Answer types",[["","All answer types"],["web-news","Web and news only"],
+      ["weather","Weather only"],["calendar","Calendar only"]]);
   }
   if (step.scope) view.scope = select(controls,"Scope",step.scope === "optional" ? [["","No scope"]] : []);
   for (const control of [view.tool,view.input,view.freshness,view.mode,view.filter,view.scope].filter(Boolean)) {

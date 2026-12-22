@@ -4,6 +4,7 @@ import unittest
 from unittest import mock
 
 import fabric
+import foundry
 import microsoftiq
 import webiq
 import wire
@@ -14,9 +15,9 @@ WORKSPACE, ONTOLOGY, GRAPH = ("00000000-0000-4000-8000-00000000000%d" % n for n 
 
 
 class Reply(io.BytesIO):
-    def __init__(self, status, body):
+    def __init__(self, status, body, mime="application/json"):
         super().__init__(body.encode())
-        self.status, self.headers = status, {"Content-Type": "application/json"}
+        self.status, self.headers = status, {"Content-Type": mime}
 
 
 class WebIQTests(unittest.TestCase):
@@ -58,6 +59,78 @@ class WebIQTests(unittest.TestCase):
             self.assertEqual([call.args[1]["method"] for call in rpc.call_args_list], ["tools/list"])
             item.run([], "mcp-call", {"tool": "web", "text": "battery storage"})
         self.assertEqual(rpc.call_args.args[1]["params"], {"name": "web", "arguments": {"query": "battery storage"}})
+
+    def test_auto_sends_only_a_listed_answer_type_filter(self):
+        item = webiq.WebIQ({}, None)
+        question = "Is 25 December 2026 a public holiday in the Netherlands?"
+        with mock.patch.object(item, "search") as search:
+            item.run([], "auto", {"text": question, "filter": "calendar"})
+            self.assertEqual(search.call_args.args[2]["responseFilter"], ["calendar"])
+            item.run([], "auto", {"text": question})
+            self.assertNotIn("responseFilter", search.call_args.args[2])
+            with self.assertRaisesRegex(Problem, "answer type"):
+                item.run([], "auto", {"text": question, "filter": "images"})
+            self.assertEqual(search.call_count, 2)
+
+
+class StreamTests(unittest.TestCase):
+    def test_events_keep_their_order_join_data_lines_and_count_heartbeats(self):
+        text = (': heartbeat\n\n'
+                'event: retrieval.started\ndata: {"requestId": "r1"}\n\n'
+                'event: references.completed\ndata: [{"id": "0",\ndata:  "citationUrl": "https://demo/docs/1"}]\n\n'
+                ': heartbeat\r\n\r\n'
+                'event: response.completed\ndata: {"statusCode": 206}\n\n')
+        parsed, beats = wire.events(text)
+        self.assertEqual([e["event"] for e in parsed], ["retrieval.started", "references.completed", "response.completed"])
+        self.assertEqual(parsed[1]["data"], [{"id": "0", "citationUrl": "https://demo/docs/1"}])
+        self.assertEqual(beats, 2)
+
+    def test_a_json_reply_is_reported_and_the_token_never_reaches_the_trace(self):
+        auth, url = mock.Mock(get=lambda audience: "tok-123"), "https://demo.search.windows.net/knowledgebases/kb/retrieve"
+        replies = [Reply(400, '{"error": {"message": "Unsupported version"}}'), Reply(200, '{"response": []}'),
+                   Reply(200, 'event: response.completed\ndata: {"echo": "tok-123"}\n\n', "text/event-stream; charset=utf-8")]
+        trace = []
+        with mock.patch.object(wire.urllib.request, "build_opener",
+                               return_value=mock.Mock(open=lambda request, timeout: replies.pop(0))):
+            for message in ("HTTP 400: Unsupported version", "JSON, not an event stream"):
+                with self.assertRaisesRegex(Problem, message):
+                    wire.stream(auth, trace, url, {})
+            parsed = wire.stream(auth, trace, url, {})
+        self.assertEqual(parsed, [{"event": "response.completed", "data": {"echo": "[redacted]"}}])
+        self.assertEqual(trace[-1]["request"]["headers"]["Authorization"], "[redacted]")
+        self.assertNotIn("tok-123", str(trace))
+
+    def test_a_stream_succeeds_only_when_it_ends_with_response_completed(self):
+        item = foundry.Knowledge({"endpoint": "https://demo.search.windows.net", "kb": "kb", "documents": "docs",
+                                  "ontology": "onto"}, None)
+        ask = {"question": "What are the names of the two demo tables?"}
+        for received, message in (([{"event": "retrieval.started"}, {"event": "error", "data": {}}], "terminal error"),
+                                  ([{"event": "retrieval.started"}], "without response.completed")):
+            with mock.patch.object(foundry, "stream", return_value=received), self.assertRaisesRegex(Problem, message):
+                item.run([], "stream", ask)
+        with mock.patch.object(foundry, "stream", return_value=[{"event": "response.completed", "data": {}}]) as sent:
+            item.run([], "stream", ask)
+        params = sent.call_args.args[3]["knowledgeSourceParams"]
+        self.assertEqual([(p["knowledgeSourceName"], p.get("alwaysQuerySource"), p.get("neverQuerySource")) for p in params],
+                         [("docs", True, None), ("onto", None, True)])
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_discovery_asks_onelake_about_the_configured_item_with_a_storage_token(self):
+        item = fabric.Fabric({"demo": {"label": "Demo", "workspaceName": "W", "ontologyName": "O", "workspace": WORKSPACE,
+                                       "ontology": ONTOLOGY, "questions": ["Which assets?"]}}, None)
+        replies, calls = [{"items": []}, {"items": [{"engines": []}]}], []
+
+        def send(auth, trace, url, payload=None, **options):
+            calls.append((url, payload, options.get("audience")))
+            return replies.pop(0), 200, None
+
+        with mock.patch.object(fabric, "exchange", send):
+            with self.assertRaisesRegex(Problem, "did not return the addressed item"):
+                item.run([], "discover", {"ontology": "demo"})
+            item.run([], "discover", {"ontology": "demo"})
+        self.assertEqual(calls[-1], (f"https://onelake.table.fabric.microsoft.com/api/v2/{WORKSPACE}/{ONTOLOGY}/endpoints",
+                                     None, "https://storage.azure.com/"))
 
 
 class GraphQueryTests(unittest.TestCase):

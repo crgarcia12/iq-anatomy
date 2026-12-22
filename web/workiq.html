@@ -16,10 +16,10 @@
   </header>
   <p class="slip" id="locked" role="status" hidden></p>
   <div class="stage">
-    <main class="book" id="book" aria-label="Chapter III, Work IQ" data-title="Chapter III · Work IQ" data-folio="52" data-figure="26">
+    <main class="book" id="book" aria-label="Chapter III, Work IQ" data-title="Chapter III · Work IQ" data-folio="56" data-figure="28">
       <section class="spread" id="page-opening">
         <div class="page verso">
-          <header class="running" aria-hidden="true"><span class="folio">52</span><span>IQ Anatomy</span></header>
+          <header class="running" aria-hidden="true"><span class="folio">56</span><span>IQ Anatomy</span></header>
           <div class="page-body opener">
             <p class="kicker">Chapter III</p>
             <h1 class="title" tabindex="-1">Work IQ</h1>
@@ -27,7 +27,7 @@
           </div>
         </div>
         <div class="page recto">
-          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">53</span></header>
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">57</span></header>
           <div class="page-body">
             <h2 class="toc-head">Plates in this chapter</h2>
             <ol class="toc" id="toc"></ol>
@@ -74,8 +74,10 @@ GET  /.well-known/oauth-protected-resource/mcp  → 200</pre>
 
       <details id="dev-retrieve" name="dev-chapter">
         <summary>5. Evidence vs. delegation</summary>
-        <p><code>retrieve</code> returns <strong>evidence</strong> for the caller to synthesize: Markdown with citations, hits, a result count and a <code>stoppedReason</code>. Send <code>strategy</code> explicitly: <code>grounding</code> for known indexed Microsoft 365 content, <code>copilot</code> for unknown, connected or mixed sources. An empty or capped result is a scoped miss, not proof of absence.</p>
+        <p><code>retrieve</code> returns <strong>evidence</strong> for the caller to synthesize. Read it from <code>structuredContent["application/vnd.ms-workiq.retrieval"]</code>, not from the MCP <code>content</code> array, which can be empty even when results return. Each entry in <code>results</code> pairs its own Markdown, cited as <code>[^id]</code>, with that source's metadata: <code>entityType</code>, <code>webUrl</code>, <code>entityUrl</code>, <code>resourceMetadata</code>, <code>sensitivityLabel</code>, <code>contentProtection</code> and <code>relevanceScore</code>. Beside them are <code>resultCount</code>, a terminal <code>stoppedReason</code> (<code>completed</code>, <code>cancelled</code> or <code>error</code>) and, when the service rewrote the query, <code>searchMetadata.queryAlterationResponse.alteredQuery</code>. This replaces the earlier top-level <code>markdown</code> and <code>retrievalHits</code>. Link and filter with the metadata, not by parsing the Markdown, and treat a missing or unrecognized <code>contentProtection</code> as not allowed.</p>
+        <p>Send <code>strategy</code> explicitly. <code>grounding</code>, the documented default, searches indexed Microsoft 365 content; <code>copilot</code> adds connected enterprise sources. <code>capabilities</code> is a per-request allow list of <code>People</code>, <code>Meetings</code>, <code>OneDriveAndSharePoint</code>, <code>Email</code>, <code>TeamsMessages</code> and <code>GraphConnectors</code>, the last only with <code>copilot</code>; some take a narrower target, such as a site URL or a shared mailbox. <code>agentId</code> retrieves through a declarative agent whose own data scope applies, so it cannot be combined with <code>capabilities</code>. Dataverse and Power BI are not retrieval sources yet. An empty or capped result is a scoped miss, not proof of absence.</p>
         <p><code>ask</code> <strong>delegates</strong>: Microsoft 365 Copilot, or an agent from <code>list_agents</code> by exact <code>agentId</code>, writes the answer. Reuse its <code>conversationId</code> only for a follow-up to the same agent. Choose delegation deliberately; it is not a fallback for a failed retrieval.</p>
+        <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/mcp/retrieve" target="_blank" rel="noopener noreferrer">The retrieve tool</a> ·
         <a href="https://github.com/microsoft/work-iq/tree/main/plugins/workiq" target="_blank" rel="noopener noreferrer">Work IQ plugin guidance</a>
       </details>
 
@@ -104,8 +106,29 @@ GET  /a2a/.well-known/agent-card.json                 (token)
 GET  /a2a/{agent-id}/.well-known/agent-card.json      (token)
 POST /a2a/   SendMessage …                            (delegates work)</pre>
         <p>The agent card and <code>GetTask</code> only observe. <code>SendMessage</code> starts or advances a task and <code>CancelTask</code> changes one, so this book reads the card and sends nothing else. A REST conversation is stateful too. Omitting <code>A2A-Version</code> selects protocol 0.3, where the v1 method names fail. In our traces the card itself declares <code>protocolVersion</code> 0.3.0 while its <code>supportedInterfaces</code> entry advertises JSON-RPC at protocol 1.0: read the interface, not just the top-level field.</p>
+        <p>A task can pause in <code>TASK_STATE_AUTH_REQUIRED</code>, when a connected service needs a sign-in, or <code>TASK_STATE_INPUT_REQUIRED</code>, when it needs a confirmation or input. Both mean waiting, not completion or failure. A client resumes with <code>SendMessage</code>: set <code>message.taskId</code> to the paused task's id, keep its <code>contextId</code>, and copy the current <code>sourceRequestId</code> and <code>actionId</code>, never earlier ones.</p>
         <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/a2a/overview" target="_blank" rel="noopener noreferrer">Work IQ A2A</a> ·
+        <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/a2a/handle-task-interactions" target="_blank" rel="noopener noreferrer">Task interactions</a> ·
         <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/rest/overview" target="_blank" rel="noopener noreferrer">Work IQ REST</a>
+      </details>
+
+      <details id="dev-news" name="dev-chapter">
+        <summary>9. What's new, December 2026</summary>
+        <ul>
+          <li><strong>Structured retrieve results</strong>, public preview (20 Nov). <code>results</code> replaces <code>markdown</code> and <code>retrievalHits</code>; the <strong>Evidence</strong> plate renders each result with its metadata. <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/mcp/retrieve" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Deeper file context</strong>, public preview (17 Dec). Agents read text, tables, outlines and images in SharePoint files without downloading them; encrypted files are excluded. It needs <code>WorkIQ.Read</code> or <code>WorkIQ.Act</code>: with <code>WorkIQAgent.Ask</code> alone, as here, the <code>/sharepoint</code> paths are not listed. <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/sharepoint-iq" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Copilot connectors</strong> (10 Dec). Synced and federated connectors take part in MCP, REST and A2A; exact reads go through <code>/connectors/{connectorId}/tools/{toolName}</code>. Availability varies by connector. <a href="https://learn.microsoft.com/microsoft-365/copilot/connectors/connectors-in-work-iq-apis" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Listen</strong>, public preview (17 Nov). Delegated MCP subscriptions notify an agent of workplace events without carrying their content. Creating one is a write, and in our traces <code>/events/discovery</code> returned 404, so the book has no plate for it. <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/listen" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Real-time transcripts</strong>, public preview. A user who joined a meeting can receive transcript segments as server-sent events once the organizer's Teams admin allows it; stream URLs are single-use and expire after about five minutes. <a href="https://learn.microsoft.com/microsoft-365/copilot/extensibility/work-iq/real-time-transcripts" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Memory</strong>, public preview rolling out through December; GA is planned for January 2027. Organizational context is rolling out in Frontier. <a href="https://techcommunity.microsoft.com/blog/microsoft-copilot-blog/the-end-of-starting-over-how-work-iq-helps-copilot-understand-you-and-your-work/4571169" target="_blank" rel="noopener noreferrer">Blog</a></li>
+          <li><strong>Copilot Studio</strong> (16 Dec). The Copilot harness adds Work IQ by default, with writes enabled subject to organizational permissions and policy. <a href="https://learn.microsoft.com/microsoft-copilot-studio/agents-experience/add-work-iq" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Foundry Agent Service</strong> (16 Dec). New agents connect with the standard MCP tool (<code>type: mcp</code>) at <code>https://workiq.svc.cloud.microsoft/mcp</code>, the GA path; the built-in <code>work_iq_preview</code> tool calls A2A and stays in preview. <a href="https://learn.microsoft.com/azure/foundry/agents/how-to/tools/work-iq" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Dynamics 365 ERP</strong>, preview (4 Dec). Finance and Operations 10.0.50 adds ERP data to read-only Ask and ERP MCP access; setup allows the Work IQ client and configures Dataverse Search. <a href="https://learn.microsoft.com/dynamics365/fin-ops-core/dev-itpro/copilot/erp-in-work-iq" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Work IQ plugin 3.7.3</strong> (11 Dec). Since 3.0.0 the plugin answers workplace questions with <code>retrieve</code> first and keeps <code>ask</code> for requested delegation; 3.7.1 prefers native SharePoint reads. The preview plugin is retired. <a href="https://github.com/microsoft/work-iq/blob/main/plugins/workiq/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+          <li><strong>ChatGPT and Claude plugins</strong>, GA (Ignite). Work IQ plugins extend Work IQ into the OpenAI and Anthropic ecosystems. <a href="https://azure.microsoft.com/blog/introducing-the-new-microsoft-iq-putting-your-organizations-intelligence-to-work-in-every-agent/" target="_blank" rel="noopener noreferrer">Blog</a></li>
+          <li><strong>Work IQ Dev Tools</strong>, GA. The separate <code>wiqd</code> CLI reached 1.4 on 10 December; <code>wiqd agent list</code> lists deployed agents. <a href="https://microsoft.github.io/wiqd/project/changelog/" target="_blank" rel="noopener noreferrer">Changelog</a></li>
+          <li><strong>Starter Pack</strong>, open source (17 Nov). Installs Caldova's Microsoft 365 and Dynamics 365 data into a demo or developer tenant. The installer writes data: never run it against production. <a href="https://github.com/microsoft/Work-IQ-Starter-Pack" target="_blank" rel="noopener noreferrer">Repository</a></li>
+        </ul>
       </details>
     </aside>
   </div>

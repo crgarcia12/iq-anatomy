@@ -16,9 +16,11 @@ SCOPE = re.compile(r"[A-Za-z0-9._-]{1,128}\Z")
 BILLING = re.compile(r"[A-Za-z0-9-]{1,64}\Z")
 FRESHNESS = {"", "day", "week", "month", "year"}
 MCP_TOOLS = {"web", "news", "auto"}
+FILTERS = {"": None, "web-news": ["web", "news"], "weather": ["weather"], "calendar": ["calendar"]}
 DEFAULT_QUESTIONS = ["How should a warehouse store new, sealed lithium-ion batteries?",
                      "storm surge warning coastal ports",
-                     "What is the weather at the coast in Rotterdam, and what storm news is there?"]
+                     "What is the weather at the coast in Rotterdam, and what storm news is there?",
+                     "Is 25 December 2026 a public holiday in the Netherlands?"]
 
 
 class Secret:
@@ -135,10 +137,10 @@ class WebIQ:
             self.search(trace, "/search/news", {"query": query, "maxResults": 5, **fresh})
         elif action == "auto":
             mode, only = args.get("mode", "lite"), args.get("filter", "")
-            if mode not in ("lite", "advanced") or only not in ("", "web-news"):
-                raise Problem("Choose lite or advanced mode, and all or web-and-news answer types.")
+            if mode not in ("lite", "advanced") or only not in FILTERS:
+                raise Problem("Choose lite or advanced mode, and an answer type from the list.")
             self.search(trace, "/auto", {"query": query, "mode": mode, "maxCitations": 5,
-                                         **({"responseFilter": ["web", "news"]} if only else {})})
+                                         **({"responseFilter": FILTERS[only]} if FILTERS[only] else {})})
         elif action == "scope":
             name = self.scope(args, required=True)
             request = {"query": query, "maxResults": 5, "contentFormat": "passage", "maxLength": 600}

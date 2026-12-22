@@ -15,10 +15,10 @@
   </header>
   <p class="slip" id="locked" role="status" hidden></p>
   <div class="stage">
-    <main class="book" id="book" aria-label="Chapter II, Foundry IQ" data-title="Chapter II · Foundry IQ" data-folio="20" data-figure="10">
+    <main class="book" id="book" aria-label="Chapter II, Foundry IQ" data-title="Chapter II · Foundry IQ" data-folio="22" data-figure="11">
       <section class="spread" id="page-opening">
         <div class="page verso">
-          <header class="running" aria-hidden="true"><span class="folio">20</span><span>IQ Anatomy</span></header>
+          <header class="running" aria-hidden="true"><span class="folio">22</span><span>IQ Anatomy</span></header>
           <div class="page-body opener">
             <p class="kicker">Chapter II</p>
             <h1 class="title" tabindex="-1">Foundry IQ</h1>
@@ -26,7 +26,7 @@
           </div>
         </div>
         <div class="page recto">
-          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">21</span></header>
+          <header class="running" aria-hidden="true"><span>Contents</span><span class="folio">23</span></header>
           <div class="page-body">
             <h2 class="toc-head">Plates in this chapter</h2>
             <ol class="toc" id="toc"></ol>
@@ -97,7 +97,10 @@ POST /knowledgebases/{graphBase}/retrieve</pre>
 POST /knowledgebases/{kb}/retrieve</pre>
         <p>To isolate a source, set <code>alwaysQuerySource: true</code> for it and <code>neverQuerySource: true</code> for the other under <code>knowledgeSourceParams</code>. Choosing documents is not a fallback for a failed Fabric call.</p>
         <p><code>Authorization</code> authenticates the Search caller. Fabric also needs the end user's Search-audience token in <code>x-ms-query-source-authorization</code> for delegated access to the bound data. A Search managed identity is not a substitute.</p>
-        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-fabric-ontology" target="_blank" rel="noopener noreferrer">Fabric ontology source and authorization</a>
+        <p>The same pattern covers the newer source kinds, GA since November: <code>indexedSharePoint</code> indexes libraries, lists and pages with their permissions and also takes the user's token in <code>x-ms-query-source-authorization</code>; <code>indexedSql</code> indexes one Azure SQL table or view; file sources accept uploads without a separate Storage account.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-fabric-ontology" target="_blank" rel="noopener noreferrer">Fabric ontology source and authorization</a> ·
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-sharepoint-indexed" target="_blank" rel="noopener noreferrer">Indexed SharePoint</a> ·
+        <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-azure-sql" target="_blank" rel="noopener noreferrer">Azure SQL</a>
       </details>
 
       <details id="dev-effort" name="dev-chapter">
@@ -112,21 +115,50 @@ POST /knowledgebases/{kb}/retrieve</pre>
         <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-set-retrieval-reasoning-effort" target="_blank" rel="noopener noreferrer">Retrieval reasoning effort</a>
       </details>
 
+      <details id="dev-stream" name="dev-chapter">
+        <summary>7. Streaming and citations</summary>
+        <pre>POST /knowledgebases/{kb}/retrieve      Accept: text/event-stream
+event: retrieval.started → activity.started / activity.completed …
+       → references.completed → response.completed</pre>
+        <p>The body is the ordinary retrieve request; an explicit <code>Accept: text/event-stream</code> opts in. Streaming is GA in <code>2026-10-01</code> and also in <code>2026-11-01-preview</code>. It reports activity and completed output, not answer tokens: each <code>activity.started</code> precedes the <code>activity.completed</code> with the same <code>id</code>, <code>references.completed</code> carries the references array, and <code>response.completed</code> carries <code>statusCode</code> (200 or 206) and the full retrieve response. An idle stream sends a <code>: heartbeat</code> comment about every 15 seconds.</p>
+        <p>Check the terminal event, not the HTTP status. Once the stream opens it stays HTTP 200: a midstream failure ends with an <code>error</code> event instead of <code>response.completed</code>, and a stream without <code>response.completed</code> is incomplete. Validation failures return ordinary JSON before any stream opens, and a missing or non-matching <code>Accept</code> header returns ordinary JSON; an API version without streaming answers 406.</p>
+        <p>An indexed reference can carry <code>citationUrl</code>, an authenticated link to the cited document in the backing index. GET it with the same Search token to read the document's selected fields; the <strong>Streaming retrieval</strong> plate shows the link on each reference.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve#stream-retrieve-results" target="_blank" rel="noopener noreferrer">Stream retrieve results</a>
+      </details>
+
       <details id="dev-mcp" name="dev-chapter">
-        <summary>7. MCP: the agent-facing query contract</summary>
+        <summary>8. MCP: the agent-facing query contract</summary>
         <pre>POST /knowledgebases/{kb}/mcp</pre>
         <p>MCP exposes retrieval, not source creation or ingestion. This endpoint negotiates MCP <code>2025-06-18</code>, independently of the Search API version. Accept JSON and event streams. Send <code>initialize</code>, then <code>notifications/initialized</code>; HTTP 202 acknowledges the notification, not a query result.</p>
         <p>Discover the schema with <code>tools/list</code> before <code>tools/call</code>. Here <code>knowledge_base_retrieve</code> takes <code>query_variants</code>: exactly one unchanged question of up to 400 characters. It returns tool content. Use REST <code>/retrieve</code> when you need separate activity, references or per-source controls.</p>
-        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve" target="_blank" rel="noopener noreferrer">Retrieval via REST or MCP</a>
+        <p>In <code>2026-11-01-preview</code> a knowledge base can also define named <code>tools</code>, each with its own sources, defaults and filters. MCP clients discover them in <code>tools/list</code>; REST callers pick one with <code>toolName</code>, and a request filter combines with the tool's filter using AND. Foundry Agent Service currently documents only <code>knowledge_base_retrieve</code>.</p>
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve" target="_blank" rel="noopener noreferrer">Retrieval via REST or MCP</a> ·
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-configure-tools" target="_blank" rel="noopener noreferrer">Named tools</a>
       </details>
 
       <details id="dev-ignite" name="dev-chapter">
-        <summary>8. Topic graphs and Retriever 1</summary>
+        <summary>9. Topic graphs and Retriever 1</summary>
         <p>Use a <strong>topic graph</strong> for coverage across themes, not typed paths between entities. Link a prepared topic index to the content index's vector field and request <code>topicGraph.kind: "diverse"</code> on a <code>searchIndex</code> source during retrieval. The topic walkthrough here runs locally.</p>
         <pre>POST /indexes/{contentIndex}/docs/search</pre>
-        <p><strong>Retriever 1</strong> uses the direct index search route with <code>queryType: "agentic"</code>. The probe asks for <code>debug: "agentic"</code> to inspect the planner. It does not create an ontology or run GQL; availability depends on the service and region.</p>
+        <p><strong>Retriever 1</strong> uses the direct index search route with <code>queryType: "agentic"</code>. The probe asks for <code>debug: "agentic"</code> to inspect the planner. It does not create an ontology or run GQL; availability depends on the service and region. Before choosing a region, the management API's read-only <code>POST /providers/Microsoft.Search/fetchOfferings</code> (preview) lists the features and SKUs each region offers.</p>
         <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-topic-graph" target="_blank" rel="noopener noreferrer">Topic retrieval</a> ·
-        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-use-microsoft-retriever" target="_blank" rel="noopener noreferrer">Retriever 1</a>
+        <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-use-microsoft-retriever" target="_blank" rel="noopener noreferrer">Retriever 1</a> ·
+        <a href="https://learn.microsoft.com/azure/search/search-region-support" target="_blank" rel="noopener noreferrer">Regional offerings</a>
+      </details>
+
+      <details id="dev-news" name="dev-chapter">
+        <summary>10. What's new, December 2026</summary>
+        <ul>
+          <li><strong>Streaming and citation lookup</strong>, GA (18 Nov). Server-sent events on <code>/retrieve</code> and authenticated <code>citationUrl</code> references; see the <strong>Streaming retrieval</strong> plate. <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-retrieve" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>New knowledge sources</strong>, GA (18 Nov). Indexed SharePoint, Azure SQL (<code>indexedSql</code>) and file sources; asynchronous file ingestion is in preview. <a href="https://learn.microsoft.com/azure/search/agentic-knowledge-source-how-to-file" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Named knowledge-base tools</strong>, preview (18 Nov). Scoped <code>tools[]</code> selected by <code>toolName</code> or MCP discovery. <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-configure-tools" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Model connections</strong>, preview (18 Nov). GPT-6 knowledge-base models and <code>openAICompatible</code> gateway connections in <code>2026-11-01-preview</code>. <a href="https://learn.microsoft.com/azure/search/agentic-retrieval-how-to-create-knowledge-base" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>OneLake permissions and Purview labels</strong>, preview (17 Nov). Permission- and label-aware retrieval for indexed OneLake content; <code>/retrieve</code> and <code>knowledge_base_retrieve</code> return each reference's <code>sensitivityLabelInfo</code> for banners and policy. <a href="https://learn.microsoft.com/azure/search/search-indexer-onelake-permissions" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Permission ingestion enforcement</strong>, from 8 March 2027. Indexers whose data source was created or last updated with API versions <code>2025-05-01-preview</code> through <code>2026-08-01-preview</code> will fail with HTTP 400 when they write permission fields through unsupported mappings or options. <a href="https://learn.microsoft.com/azure/search/search-document-level-access-overview#permission-ingestion-enforcement-for-older-preview-api-versions" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Private ingestion</strong>. The <code>openai_account</code> shared private link does not yet carry ingestion-time embedding calls to Foundry: keep the Foundry resource's trusted-services bypass on, or ingestion fails with 403. S3 HD and Serverless services cannot use outbound shared private links. <a href="https://learn.microsoft.com/azure/foundry/agents/how-to/foundry-iq-tutorial-private-outbound" target="_blank" rel="noopener noreferrer">Tutorial</a> · <a href="https://learn.microsoft.com/azure/search/search-indexer-howto-access-private" target="_blank" rel="noopener noreferrer">Tiers</a></li>
+          <li><strong>Managed Foundry IQ</strong>, limited preview (18 Nov). Foundry provisions the Search infrastructure behind a project's knowledge bases. <a href="https://learn.microsoft.com/azure/foundry/agents/concepts/what-is-foundry-iq" target="_blank" rel="noopener noreferrer">Learn</a></li>
+          <li><strong>Paging and regions</strong>. List operations page with <code>pageSize</code> and <code>@odata.nextLink</code>; <code>fetchOfferings</code> (preview) reports regional features. <a href="https://learn.microsoft.com/azure/search/search-how-to-page-list-results" target="_blank" rel="noopener noreferrer">Learn</a></li>
+        </ul>
       </details>
     </aside>
   </div>

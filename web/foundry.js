@@ -9,6 +9,7 @@ const sources = [["documents","OneLake documents"],["ontology","Fabric ontology"
 const learn = "https://learn.microsoft.com/azure/search/";
 const docs = {
   retrieve: learn + "agentic-retrieval-how-to-retrieve",
+  stream: learn + "agentic-retrieval-how-to-retrieve#stream-retrieve-results",
   entity: learn + "agentic-knowledge-source-how-to-entity-graph",
   topic: learn + "agentic-knowledge-source-how-to-topic-graph",
   retriever: learn + "agentic-retrieval-how-to-use-microsoft-retriever",
@@ -369,6 +370,46 @@ card("knowledge","effort","Reasoning effort","Retrieve",
       const text = (b.response || []).map(r=>answerParts(r.content)).filter(Boolean).join("\n\n");
       if (request.outputMode === "answerSynthesis") el(out,"p",text || "No answer text returned.","answer");
       else details(out,"Extractive grounding (response text)",(() => { try { return JSON.parse(text); } catch { return text; } })());
+    }});
+const streamDetail = item => {
+  const d = item.data && typeof item.data === "object" ? item.data : {};
+  switch (item.event) {
+    case "retrieval.started": return [d.outputMode,d.reasoningEffort?.kind && "effort " + d.reasoningEffort.kind].filter(Boolean).join(" · ");
+    case "activity.started": return [`activity ${d.id}`,d.type,d.knowledgeSourceName].filter(v => v != null).join(" · ");
+    case "activity.completed": return [`activity ${d.id}`,d.type,d.count != null ? `${d.count} hits` : "",
+      activityTokens(d) ? `${activityTokens(d)} tokens` : "",d.elapsedMs != null ? `${d.elapsedMs} ms` : ""].filter(Boolean).join(" · ");
+    case "references.completed": return `${Array.isArray(item.data) ? item.data.length : 0} references`;
+    case "response.completed": return `statusCode ${d.statusCode}`;
+    case "error": return d.error?.message || "Retrieval failed after the stream opened.";
+    default: return "";
+  }
+};
+card("knowledge","stream","Streaming","Stream",
+  "Ask for the same retrieve as server-sent events. Search reports each activity as it starts and completes, then the references and the complete response; it streams progress, not answer tokens.",
+  {title:"Streaming retrieval",guide:"stream",marks:["caller","v-ask","kb"],
+    call:"POST /knowledgebases/{kb}/retrieve · Accept: text/event-stream",
+    caption:"The caller (shaded) receives retrieval progress as server-sent events on the same request.",
+    examples:[["Starter document",documentQuestion]],metered:true,doc:["Stream retrieve results",docs.stream],
+    show:(out,events,exchanges)=>{
+      const received = Array.isArray(events) ? events : [], meta = exchanges.at(-1).response, final = received.at(-1);
+      tile(out,"Terminal event",final ? [final.event,final.data?.statusCode].filter(v => v != null).join(" · ") : "None: the stream is incomplete");
+      el(out,"p",[`${received.length} events`,meta.heartbeats ? `${meta.heartbeats} heartbeats` : "",
+        meta.ms != null ? `${meta.ms} ms` : ""].filter(Boolean).join(" · "));
+      const table = el(out,"table"), head = el(el(table,"thead"),"tr"), rows = el(table,"tbody");
+      for (const name of ["#","Event","Detail"]) el(head,"th",name);
+      received.forEach((item,i) => {
+        const tr = el(rows,"tr");
+        el(tr,"td",String(i + 1)); el(el(tr,"td"),"code",item.event); el(tr,"td",streamDetail(item));
+      });
+      const references = final?.event === "response.completed" ? final.data?.response?.references || [] : [];
+      if (!references.length) return;
+      const refs = disclosure(out,`References (${references.length})`);
+      for (const r of references) {
+        const box = disclosure(refs,`[${r.id}] ${r.sourceData?.doc_url?.split("/").at(-1) || r.type}`);
+        el(box,"p",`Activity ${r.activitySource ?? "not reported"} · ${r.type}${r.rerankerScore != null ? ` · reranker ${r.rerankerScore}` : ""}`);
+        if (r.citationUrl) { el(box,"p","Citation URL: GET it with the same Search token to read the cited document."); el(box,"pre",r.citationUrl); }
+        el(box,"pre",r.sourceData?.snippet || JSON.stringify(r.sourceData ?? r,null,2));
+      }
     }});
 card("knowledge","base","Configuration","Read configuration",
   "Inspect the deployed knowledge base, its planner and its source-routing instructions.",

@@ -79,7 +79,7 @@ for (const edition of ["classic","modern"]) test(`${edition} chapter API plates 
   const app = runtime({edition});
   const question = "Which assets are in Maintenance, and at which site?";
   const underwriting = "Can Caldova insure a coastal warehouse storing new sealed lithium-ion batteries, and which approvals are required?";
-  for (const action of ["token","initialize","tools","entities","rules","ask","sql"])
+  for (const action of ["token","discover","initialize","tools","entities","rules","ask","sql"])
     await app.api.api("fabric/" + action,{ontology:"caldova-assets",question});
   const graph = await app.api.api("fabric/graph",{ontology:"caldova-assets",
     gql:"MATCH (a:Asset)-[:LocatedAt]->(s:Site) RETURN a.AssetName AS asset, s.SiteName AS site LIMIT 20"});
@@ -93,6 +93,11 @@ for (const edition of ["classic","modern"]) test(`${edition} chapter API plates 
     assert.ok(sent.intents && !sent.messages);
     assert.equal(activity.some(a=>a.type === "modelQueryPlanning"),effort !== "minimal");
   }
+  const streamed = await app.api.api("foundry/stream",{question:"According to starter.txt, what are the names of the two demo tables?"});
+  const events = streamed.exchanges[0].response.body;
+  assert.equal(streamed.exchanges[0].request.headers.Accept,"text/event-stream");
+  assert.equal(events.at(-1).event,"response.completed");
+  assert.match(events.at(-1).data.response.references[0].citationUrl,/\/docs\//);
   for (const action of ["graph-schema","graph-status","graph-gql","graph-ask","base","source","status",
     "retrieve","initialize","initialized","tools","ask","retriever"])
     await app.api.api("foundry/" + action,{question:"Where is Press 7, and who maintains that site?",
@@ -184,7 +189,10 @@ test("modern diagrams preserve every authored structure, edge, highlight and seq
 
 for (const edition of ["classic","modern"]) test(`${edition} chapter pages run every new demo in mock mode`, async () => {
   const chapters = {
-    workiq:{script:"workiq.js",title:"Work IQ",expected:{tools:/read-only/,providers:/microsoft-iq/,retrieve:/Senior Property Underwriter/,
+    fabric:{script:"fabric.js",title:"Fabric IQ",expected:{discover:/is the endpoint this chapter connects to/}},
+    foundry:{script:"foundry.js",title:"Foundry IQ",expected:{stream:/response\.completed · 200[\s\S]*Citation URL/}},
+    workiq:{script:"workiq.js",title:"Work IQ",expected:{tools:/read-only/,providers:/microsoft-iq/,
+      retrieve:/relevance [\d.]+[\s\S]*Senior Property Underwriter/,
       untrusted:/Transform/,a2a:/JSONRPC · A2A 1\.0/}},
     plugins:{script:"workiq.js",title:"Business Plugins",expected:{structure:/Coastal warehouses/,discover:/Entry anatomy/,
       "iq-retrieve":/Lexical match/,skills:/Senior Property Underwriter and Risk Engineering/,"plugin-query":/conditional referral/}},
@@ -194,8 +202,9 @@ for (const edition of ["classic","modern"]) test(`${edition} chapter pages run e
   };
   for (const [chapter,{script,title,expected}] of Object.entries(chapters)) {
     const app = runtime({edition,chapter}), pages = [];
-    const nodes = Object.fromEntries(["book","page-opening","toc","status","account","specimen","help","help-content","help-title"]
+    const nodes = Object.fromEntries(["book","page-opening","toc","status","account","specimen","help","help-content","help-title","ontology"]
       .map(id=>["#" + id,app.node("div")]));
+    nodes["#ontology"].closest = () => app.node("div");
     const query = app.context.document.querySelector;
     app.context.document.querySelector = selector=>nodes[selector] || query(selector);
     app.context.chapterBook = {
@@ -213,12 +222,15 @@ for (const edition of ["classic","modern"]) test(`${edition} chapter pages run e
     for (const id of Object.keys(expected)) assert.ok(ids.includes(id),`${chapter} lacks ${id}`);
     if (chapter === "workiq") for (const id of ["structure","discover","skills","plugin-query"]) assert.ok(!ids.includes(id));
     for (const [id,pattern] of Object.entries(expected)) {
+      // Fabric, Work IQ and Web IQ plates run through views/execute; Foundry cards run their own button handler.
       const result = await vm.runInContext(`(async () => {
-        const view = views.find(v=>v.step.id === ${JSON.stringify(id)});
-        if (view.run.disabled) throw new Error("Action unavailable: " + view.step.id);
-        await execute(view);
+        const id = ${JSON.stringify(id)}, paged = typeof views !== "undefined";
+        const view = paged ? views.find(v=>v.step.id === id) : steps[id];
+        if (view.run.disabled) throw new Error("Action unavailable: " + id);
+        if (paged) await execute(view); else await view.run.onclick();
         const all = node => [node,...(node.children || []).flatMap(all)];
-        return {html:view.out.innerHTML,errors:all(view.out).filter(n=>n.className === "error").map(n=>n.textContent)};
+        return {html:all(view.out).map(n=>[n.innerHTML,n.textContent].filter(Boolean).join("\\n")).join("\\n"),
+          errors:all(view.out).filter(n=>n.className === "error").map(n=>n.textContent)};
       })()`,app.context);
       assert.equal(result.errors.length,0,`${chapter}/${id}: ${result.errors.join("\n")}`);
       assert.match(result.html,pattern,`${chapter}/${id}`);

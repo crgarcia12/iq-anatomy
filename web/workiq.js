@@ -635,9 +635,11 @@ function renderContent(data) {
   const retrieval = result.structuredContent?.["application/vnd.ms-workiq.retrieval"];
   if (retrieval) {
     if (!Array.isArray(retrieval.results)) throw new Error("Work IQ did not return a retrieval results list.");
-    html += `<p><strong>${esc(retrieval.resultCount ?? retrieval.results.length)} results</strong>
-      ${retrieval.stoppedReason ? " · " + esc(retrieval.stoppedReason) : ""}</p>`;
-    html += retrieval.results.length ? retrieval.results.map(item => block(item.markdown || JSON.stringify(item),"")).join("") :
+    const altered = retrieval.searchMetadata?.queryAlterationResponse?.alteredQuery;
+    const count = retrieval.resultCount ?? retrieval.results.length;
+    html += `<p><strong>${esc(count)} ${count === 1 ? "result" : "results"}</strong>
+      ${retrieval.stoppedReason ? " · " + esc(retrieval.stoppedReason) : ""}${altered ? ` · searched as <q>${esc(altered)}</q>` : ""}</p>`;
+    html += retrieval.results.length ? retrieval.results.map(hit).join("") :
       '<p class="notice">Work IQ returned no evidence. This does not establish that the business plugin was queried.</p>';
   }
   for (const part of result.content || []) {
@@ -647,6 +649,18 @@ function renderContent(data) {
   }
   if (result.structuredContent) html += `<details><summary>Structured content</summary><pre>${esc(JSON.stringify(result.structuredContent,null,2))}</pre></details>`;
   return html || '<p class="notice">The tool returned no content.</p>';
+}
+// One retrieval result: Markdown with inline citations plus the metadata of its own source.
+function hit(item,n) {
+  const meta = Object.values(item.resourceMetadata || {}).find(value => value && typeof value === "object") || {};
+  const title = meta.title || meta.subject || meta.name || item.entityType || item.id || "Result";
+  const facts = [item.entityType,item.relevanceScore != null ? `relevance ${item.relevanceScore}` : "",
+    item.sensitivityLabel?.displayName ? `label ${item.sensitivityLabel.displayName}` : "",
+    item.contentProtection ? `content ${item.contentProtection}` : ""].filter(Boolean);
+  return `<details class="box"${n === 0 ? " open" : ""}><summary><strong>${esc(title)}</strong>${item.id ? ` <span class="pill">${esc(item.id)}</span>` : ""}</summary>
+    ${facts.length ? `<p class="note">${esc(facts.join(" · "))}</p>` : ""}
+    ${item.markdown ? `<div class="answer">${markdown(item.markdown)}</div>` : block(JSON.stringify(item),"")}
+    ${item.webUrl ? `<p class="note">Source <code>${esc(item.webUrl)}</code></p>` : ""}${item.entityUrl ? `<p class="note">Entity path <code>${esc(item.entityUrl)}</code></p>` : ""}</details>`;
 }
 function block(text,mime) {
   const label = mime ? `<p class="pill">${esc(mime)}</p>` : "";

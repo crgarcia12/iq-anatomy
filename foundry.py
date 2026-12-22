@@ -3,11 +3,11 @@
 import re
 import threading
 
-from wire import PROTOCOL, Problem, exchange
+from wire import PROTOCOL, Problem, exchange, stream
 
 VERSION = "2026-11-01-preview"
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,127}\Z")
-QUESTION_ACTIONS = {"retrieve", "effort", "ask", "retriever", "graph-ask"}
+QUESTION_ACTIONS = {"retrieve", "effort", "stream", "ask", "retriever", "graph-ask"}
 SOURCE_KINDS = {"documents": "indexedOneLake", "ontology": "fabricOntology"}
 EFFORTS = ("minimal", "low", "medium", "auto")
 OUTPUTS = ("extractiveData", "answerSynthesis")
@@ -250,6 +250,22 @@ class Knowledge:
                 raise Problem("The retrieval response did not contain the expected evidence fields.")
         elif action in ("initialize", "initialized", "tools", "ask"):
             self.mcp(trace, action, q)
+        elif action == "stream":
+            # The body is the ordinary minimal retrieve; only the Accept header opts in to server-sent events.
+            payload = {"intents": [{"type": "semantic", "search": q}], "retrievalReasoningEffort": {"kind": "minimal"},
+                       "outputMode": "extractiveData", "includeActivity": True, "maxRuntimeInSeconds": 90,
+                       "knowledgeSourceParams": [
+                           {"knowledgeSourceName": self.sources["documents"], "kind": SOURCE_KINDS["documents"],
+                            "alwaysQuerySource": True, "includeReferences": True, "includeReferenceSourceData": True,
+                            "failOnError": True},
+                           {"knowledgeSourceName": self.sources["ontology"], "kind": SOURCE_KINDS["ontology"],
+                            "neverQuerySource": True}]}
+            received = stream(self.auth, trace, f"{self.host}{self.base}/retrieve?api-version={VERSION}", payload)
+            final = received[-1]["event"] if received else None
+            if final == "error":
+                raise Problem("The stream ended with a terminal error event; HTTP stays 200 once a stream opens. Inspect it below.")
+            if final != "response.completed":
+                raise Problem("The stream ended without response.completed, so the result is incomplete.")
         elif action == "retriever":
             source = self.source(trace, "documents")["indexedOneLakeParameters"]
             index = (source.get("createdResources") or {}).get("index", "")

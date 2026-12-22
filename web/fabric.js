@@ -14,6 +14,7 @@ const anatomy = {w:640,h:400,view:[0,62,640,330],parts:[
   {id:"sql",shape:"tablet",x:588,y:262,w:54,h:40,glyph:"SQL",label:"Not executed",at:[588,308]},
   {id:"graph",shape:"graph",x:170,y:350,rx:60,ry:26,nodes:[["",-30,0],["",0,6],["",30,-2]],links:[[0,1],[1,2]],
     label:"Graph",at:[100,322]},
+  {id:"catalog",shape:"lens",x:62,y:118,r:18,label:"OneLake discovery",at:[92,84]},
 ],vessels:[
   {id:"v-user",from:"user",to:"token"},
   {id:"v-request",from:"token",to:"endpoint"},
@@ -22,6 +23,7 @@ const anatomy = {w:640,h:400,view:[0,62,640,330],parts:[
   {id:"v-answer",from:"ontology",to:"answer"},
   {id:"v-sql",from:"ontology",to:"sql",dashed:true},
   {id:"v-materialize",from:"tables",to:"graph",label:"materialize",at:[314,330]},
+  {id:"v-discover",from:"catalog",to:"endpoint",dashed:true},
 ]};
 
 const steps = [
@@ -29,6 +31,11 @@ const steps = [
     text:"Inspect selected claims from your Fabric token. The token stays in the helper.",
     caption:"The signed-in user and the delegated token (shaded). Fabric enforces the user's own access on every call.",
     call:"Azure CLI `get-access-token` for the Fabric / Power BI audience",marks:["user","token","v-user"]},
+  {id:"discover",tab:"Discover",title:"Endpoint discovery",action:"Discover",guide:"identity",render:renderDiscovery,
+    text:"Ask OneLake how to reach this ontology instead of building the URL yourself. One read-only GET returns its engines, hosted MCP servers and the token audience each expects.",
+    caption:"Discovery (shaded) returns the ontology's MCP endpoint and its audience. It grants no access by itself.",
+    call:"`GET /api/v2/{workspace}/{item}/endpoints` on `onelake.table.fabric.microsoft.com`, with an Azure Storage token",
+    marks:["catalog","v-discover","endpoint"]},
   {id:"initialize",tab:"Connect",title:"The handshake",action:"Connect",guide:"session",render:renderConnect,
     text:"Negotiate the MCP version, then send the initialized notification.",
     caption:"The ontology endpoint (shaded) agrees a protocol version before any tool runs.",
@@ -42,8 +49,8 @@ const steps = [
     caption:"Entity types (shaded) and the bindings that tie their properties to lakehouse columns.",
     call:"`tools/call` · `list_ontology_entities`",marks:["entities","v-bind"]},
   {id:"rules",tab:"Rules",title:"Business rules",action:"List rules",guide:"schema",render:renderRules,
-    text:"Read the business definitions attached to this ontology.",
-    caption:"Rules (shaded): business definitions kept with the ontology.",
+    text:"Read the business rules attached to this ontology. They are natural-language context for agents; the ontology neither evaluates nor enforces them.",
+    caption:"Rules (shaded): business definitions kept with the ontology as context, not as executable logic.",
     call:"`tools/call` · `list_ontology_rules`",marks:["rules"]},
   {id:"ask",tab:"Question",title:"The question",action:"Ask",guide:"query",render:renderAnswer,query:true,
     text:"Ask the selected ontology a question against its live data.",
@@ -201,6 +208,30 @@ function renderToken(data) {
     <tr><th>Valid until</th><td>${new Date(c.exp * 1000).toLocaleTimeString()} (about ${minutes} minutes from now)</td></tr>
     <tr><th>Permissions</th><td>${scopes.slice(0, 8).map((s) => `<code>${esc(s)}</code>`).join(' ')}${scopes.length > 8 ? ` and ${scopes.length - 8} more` : ''}${scopes.length === 1 && scopes[0] === 'user_impersonation' ? ': act as you, within your own access' : ''}</td></tr>
   </table></details>`;
+}
+
+function renderDiscovery(data) {
+  const body = last(data), item = (body.items || [])[0];
+  if (!item) throw new Error("OneLake discovery returned no item.");
+  const target = targets?.[picker.value];
+  const servers = (item.engines || []).flatMap((engine) => engine.mcpServers || []);
+  const match = target && servers.find((server) => server.url === target.endpoint);
+  const audience = (value) => `<code>${esc(value?.audience || 'not stated')}</code>`;
+  let html = `<p><strong>${esc(item.name)}</strong> · ${esc(item.platformType || item.type)} · workspace ${esc(body.workspace?.name || '')}</p>`;
+  if (target) html += match ? `<p class="notice">The discovered <code>${esc(match.name)}</code> URL is the endpoint this chapter connects to. Its token audience is ${audience(match.auth)}.</p>` :
+    '<p class="notice">No discovered MCP URL equals the endpoint this chapter connects to. Compare them before connecting.</p>';
+  for (const engine of item.engines || []) {
+    const mcp = engine.mcpServers || [], direct = engine.endpoints || [], skills = engine.skills?.skill || [];
+    const skillNote = engine.skills ? `<p class="note">Agent skills, listed and not loaded${engine.skills.repository ? `: <code>${esc(engine.skills.repository)}</code>` : ''}
+      ${skills.map((skill) => `<code>${esc(skill.name)}</code>`).join(' ')}</p>` : '';
+    html += `<details class="box"${engine.recommended ? ' open' : ''}><summary><strong>${esc(engine.name)}</strong>${engine.recommended ? ' <span class="pill">recommended</span>' : ''}
+      ${engine.published != null ? `<span class="pill">${engine.published ? 'published' : 'not published'}</span>` : ''}</summary>${engine.description ? `<p>${esc(engine.description)}</p>` : ''}
+      ${mcp.map((server) => `<p><strong>Hosted MCP server</strong> <code>${esc(server.name)}</code> · audience ${audience(server.auth)}${(server.tags || []).length ? ` · ${esc(server.tags.join(', '))}` : ''}</p>
+        <pre>${esc(server.url)}</pre>`).join('')}
+      ${direct.map((endpoint) => `<p><strong>Direct endpoint</strong> <code>${esc(endpoint.type)}</code> · audience ${audience(endpoint.auth)}</p>
+        <pre>${esc(endpoint.data)}</pre>`).join('')}${skillNote}</details>`;
+  }
+  return html;
 }
 
 function renderConnect(data) {

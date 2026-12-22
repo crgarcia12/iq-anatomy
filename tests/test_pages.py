@@ -107,7 +107,7 @@ class PagesExportTests(unittest.TestCase):
                 plugins = (output / directory / "plugins" / "index.html").read_text(encoding="utf-8")
                 workiq = (output / directory / "workiq" / "index.html").read_text(encoding="utf-8")
                 self.assertIn('data-chapter="plugins"', plugins)
-                self.assertIn('data-folio="98" data-figure="49"', plugins)
+                self.assertIn('data-folio="102" data-figure="51"', plugins)
                 self.assertIn("<h1 class=\"title\" tabindex=\"-1\">Business Plugins</h1>", plugins)
                 self.assertIn('src="../../workiq.js"' if directory else 'src="../workiq.js"', plugins)
                 for guide in ("dev-structure", "dev-plugins", "dev-skills"):
@@ -119,7 +119,7 @@ class PagesExportTests(unittest.TestCase):
             output = build(Path(folder) / "site")
             for directory in EDITIONS.values():
                 webiq = (output / directory / "webiq" / "index.html").read_text(encoding="utf-8")
-                self.assertIn('data-folio="80" data-figure="40"', webiq)
+                self.assertIn('data-folio="84" data-figure="42"', webiq)
                 self.assertIn('src="../../webiq.js"' if directory else 'src="../webiq.js"', webiq)
                 index = (output / directory / "index.html").read_text(encoding="utf-8")
                 self.assertLess(index.index("workiq/"), index.index("webiq/"))

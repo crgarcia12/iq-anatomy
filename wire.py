@@ -120,6 +120,70 @@ def anonymous(trace, url, payload=None):
     return status, body
 
 
+def events(text):
+    """Split a server-sent event stream into ordered {event, data} records; comments only count heartbeats."""
+    parsed, beats = [], 0
+    for block in re.split(r"\r?\n\r?\n", text):
+        name, data = None, []
+        for line in block.splitlines():
+            if line.startswith(":"):
+                beats += 1
+            elif line.startswith("event:"):
+                name = line[6:].strip()
+            elif line.startswith("data:"):
+                data.append(line[5:].removeprefix(" "))
+        if name is None and not data:
+            continue
+        value = "\n".join(data)
+        try:
+            value = json.loads(value) if value else None
+        except ValueError:
+            pass
+        parsed.append({"event": name or "message", "data": value})
+    return parsed, beats
+
+
+def stream(auth, trace, url, payload, *, audience=SEARCH, source_auth=False):
+    """POST with Accept: text/event-stream and read the stream to its end. Returns the parsed events."""
+    token = auth.get(audience)
+    headers = {"Authorization": "Bearer " + token, "Accept": "text/event-stream", "Content-Type": "application/json"}
+    if source_auth:
+        headers["x-ms-query-source-authorization"] = token
+    private = {"Authorization", "x-ms-query-source-authorization"}
+    entry = {"request": {"method": "POST", "url": url, "body": payload,
+                         "headers": {k: "[redacted]" if k in private else v for k, v in headers.items()}}}
+    trace.append(entry)
+    request = urllib.request.Request(url, method="POST", headers=headers, data=json.dumps(payload).encode())
+    start = time.monotonic()
+    try:
+        try:
+            res = urllib.request.build_opener(NoRedirect()).open(request, timeout=180)
+        except urllib.error.HTTPError as error:
+            res = error
+        with res:
+            status, mime, raw = res.status, res.headers.get("Content-Type", ""), res.read(4_000_001)
+    except OSError as error:
+        raise Problem(f"Azure connection failed: {error}") from error
+    response = entry["response"] = {"http": status, "contentType": mime, "ms": round((time.monotonic() - start) * 1000)}
+    if len(raw) > 4_000_000:
+        raise Problem("The stream exceeds the 4 MB display limit.")
+    text = raw.decode("utf-8", errors="replace").replace(token, "[redacted]")
+    if "text/event-stream" not in mime.lower():
+        try:
+            body = json.loads(text) if text.strip() else None
+        except ValueError:
+            body = text[:2000]
+        response["body"] = safe(body)
+        error = body.get("error", body) if isinstance(body, dict) else {}
+        message = error.get("message") if isinstance(error, dict) else None
+        if not 200 <= status < 300:
+            raise Problem(f"HTTP {status}: {message or 'The service rejected the request before streaming.'}")
+        raise Problem("The service answered with JSON, not an event stream.")
+    parsed, beats = events(text)
+    response.update(events=len(parsed), heartbeats=beats, body=safe(parsed))
+    return parsed
+
+
 def exchange(auth, trace, url, payload=None, *, audience=SEARCH, rpc=False, source_auth=False, session=None,
              protocol=PROTOCOL, key_header=None):
     token = auth.get(audience)
